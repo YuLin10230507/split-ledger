@@ -1,0 +1,181 @@
+import fs from "node:fs";
+import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
+
+const globalForDb = globalThis as unknown as {
+  __splitLedgerDb?: DatabaseSync;
+};
+
+function initSchema(db: DatabaseSync): void {
+  db.exec(`
+    PRAGMA journal_mode = WAL;
+    PRAGMA foreign_keys = ON;
+
+    CREATE TABLE IF NOT EXISTS groups (
+      id TEXT PRIMARY KEY,
+      share_code TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      mode TEXT NOT NULL DEFAULT 'dining',
+      base_currency TEXT NOT NULL DEFAULT 'TWD',
+      description TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS members (
+      id TEXT PRIMARY KEY,
+      group_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      avatar_color TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      FOREIGN KEY (group_id) REFERENCES groups(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS group_rates (
+      group_id TEXT NOT NULL,
+      currency TEXT NOT NULL,
+      rate_to_base REAL NOT NULL,
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (group_id, currency),
+      FOREIGN KEY (group_id) REFERENCES groups(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS expenses (
+      id TEXT PRIMARY KEY,
+      group_id TEXT NOT NULL,
+      title TEXT NOT NULL,
+      category TEXT NOT NULL DEFAULT 'other',
+      amount REAL NOT NULL,
+      currency TEXT NOT NULL,
+      exchange_rate REAL NOT NULL DEFAULT 1,
+      base_amount REAL NOT NULL,
+      payer_id TEXT NOT NULL,
+      split_type TEXT NOT NULL DEFAULT 'equal',
+      service_fee_rate REAL NOT NULL DEFAULT 0,
+      expense_date TEXT NOT NULL,
+      note TEXT NOT NULL DEFAULT '',
+      is_settlement INTEGER NOT NULL DEFAULT 0,
+      recurring_id TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      FOREIGN KEY (group_id) REFERENCES groups(id) ON DELETE CASCADE,
+      FOREIGN KEY (payer_id) REFERENCES members(id) ON DELETE RESTRICT
+    );
+
+    CREATE TABLE IF NOT EXISTS expense_splits (
+      id TEXT PRIMARY KEY,
+      expense_id TEXT NOT NULL,
+      member_id TEXT NOT NULL,
+      share_value REAL NOT NULL DEFAULT 1,
+      owed_amount REAL NOT NULL,
+      owed_base_amount REAL NOT NULL,
+      FOREIGN KEY (expense_id) REFERENCES expenses(id) ON DELETE CASCADE,
+      FOREIGN KEY (member_id) REFERENCES members(id) ON DELETE RESTRICT
+    );
+
+    CREATE TABLE IF NOT EXISTS expense_items (
+      id TEXT PRIMARY KEY,
+      expense_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      amount REAL NOT NULL,
+      consumer_ids_json TEXT NOT NULL,
+      FOREIGN KEY (expense_id) REFERENCES expenses(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS recurring_rules (
+      id TEXT PRIMARY KEY,
+      group_id TEXT NOT NULL,
+      title TEXT NOT NULL,
+      category TEXT NOT NULL DEFAULT 'utilities',
+      amount REAL NOT NULL,
+      currency TEXT NOT NULL,
+      payer_id TEXT NOT NULL,
+      split_type TEXT NOT NULL DEFAULT 'equal',
+      split_config_json TEXT NOT NULL DEFAULT '{}',
+      participant_ids_json TEXT NOT NULL DEFAULT '[]',
+      frequency TEXT NOT NULL DEFAULT 'monthly',
+      next_due_date TEXT NOT NULL,
+      active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL,
+      FOREIGN KEY (group_id) REFERENCES groups(id) ON DELETE CASCADE,
+      FOREIGN KEY (payer_id) REFERENCES members(id) ON DELETE RESTRICT
+    );
+
+    CREATE TABLE IF NOT EXISTS users (
+      id TEXT PRIMARY KEY,
+      email TEXT NOT NULL UNIQUE,
+      password_hash TEXT,
+      provider TEXT NOT NULL DEFAULT 'email',
+      provider_sub TEXT,
+      display_name TEXT NOT NULL,
+      handle TEXT NOT NULL UNIQUE,
+      avatar_url TEXT,
+      avatar_color TEXT NOT NULL DEFAULT '#4E6E62',
+      payment_note TEXT NOT NULL DEFAULT '',
+      default_currency TEXT NOT NULL DEFAULT 'TWD',
+      theme_hex TEXT NOT NULL DEFAULT '#4E6E62',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS sessions (
+      token TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS friends (
+      id TEXT PRIMARY KEY,
+      handle TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      avatar_color TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_members_group ON members(group_id);
+    CREATE INDEX IF NOT EXISTS idx_expenses_group_date ON expenses(group_id, expense_date DESC);
+    CREATE INDEX IF NOT EXISTS idx_splits_expense ON expense_splits(expense_id);
+    CREATE INDEX IF NOT EXISTS idx_items_expense ON expense_items(expense_id);
+    CREATE INDEX IF NOT EXISTS idx_recurring_group ON recurring_rules(group_id);
+    CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
+  `);
+
+  // Safe additive column migrations for existing databases
+  const memberCols = db.prepare("PRAGMA table_info(members)").all() as Array<{ name: string }>;
+  const colNames = new Set(memberCols.map((c) => c.name));
+  if (!colNames.has("user_id")) {
+    db.exec("ALTER TABLE members ADD COLUMN user_id TEXT");
+  }
+  if (!colNames.has("avatar_url")) {
+    db.exec("ALTER TABLE members ADD COLUMN avatar_url TEXT");
+  }
+}
+
+export function getDb(): DatabaseSync {
+  if (globalForDb.__splitLedgerDb) {
+    return globalForDb.__splitLedgerDb;
+  }
+
+  const dbPath =
+    process.env.DATABASE_PATH ?? path.join(process.cwd(), "data", "split-ledger.db");
+  fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+
+  const db = new DatabaseSync(dbPath);
+  initSchema(db);
+  globalForDb.__splitLedgerDb = db;
+  return db;
+}
+
+export function runInTransaction<T>(db: DatabaseSync, fn: () => T): T {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const result = fn();
+    db.exec("COMMIT");
+    return result;
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}
