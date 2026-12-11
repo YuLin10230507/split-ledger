@@ -394,7 +394,7 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
                 {currentUser ? currentUser.displayName : "登入 / 註冊帳號"}
               </div>
               <div style={{ fontSize: 12, color: "var(--ink-muted)" }} className="num">
-                {currentUser ? currentUser.handle : "支援 Apple / Google / Email"}
+                {currentUser ? currentUser.handle : "登入同步個人頭像與設定"}
               </div>
             </div>
           </button>
@@ -457,20 +457,36 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
         {/* Main Workspace */}
         <main className="main-workspace">
           {!group || !payload ? (
-            <section className="surface">
-              <div className="empty-state">
-                <Receipt size={42} />
-                <h3>歡迎使用平帳 SplitLedger</h3>
-                <p>建立一個新的分帳群組，開始記錄聚餐、旅遊或室友日常共同支出。</p>
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  style={{ marginTop: 12 }}
-                  onClick={() => setShowGroupModal(true)}
-                >
-                  <Plus size={16} />
-                  建立第一個群組
-                </button>
+            <section className="surface" style={{ maxWidth: 520, margin: "28px auto" }}>
+              <div className="empty-state" style={{ padding: "48px 24px" }}>
+                <Receipt size={40} color="var(--brand)" />
+                <h3 style={{ fontSize: 20 }}>平帳 SplitLedger</h3>
+                <p style={{ maxWidth: 340, margin: "6px auto 20px" }}>
+                  建立第一個分帳群組，或輸入朋友分享的 6 碼邀請代碼立即加入一起記帳。
+                </p>
+                <div style={{ display: "flex", flexDirection: "column", gap: 12, maxWidth: 320, margin: "0 auto" }}>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    style={{ width: "100%" }}
+                    onClick={() => setShowGroupModal(true)}
+                  >
+                    <Plus size={16} />
+                    建立第一個分帳群組
+                  </button>
+                  <form className="join-code-form" onSubmit={handleJoinByCode}>
+                    <input
+                      className="join-code-input num"
+                      placeholder="輸入邀請代碼加入..."
+                      value={joinCode}
+                      onChange={(e) => setJoinCode(e.target.value)}
+                      maxLength={10}
+                    />
+                    <button type="submit" className="btn btn-secondary btn-sm">
+                      加入
+                    </button>
+                  </form>
+                </div>
               </div>
             </section>
           ) : (

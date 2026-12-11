@@ -8,7 +8,9 @@ const globalForDb = globalThis as unknown as {
 
 function initSchema(db: DatabaseSync): void {
   db.exec(`
-    PRAGMA journal_mode = WAL;
+    PRAGMA journal_mode = DELETE;
+    PRAGMA synchronous = FULL;
+    PRAGMA busy_timeout = 5000;
     PRAGMA foreign_keys = ON;
 
     CREATE TABLE IF NOT EXISTS groups (
