@@ -9,6 +9,7 @@ import {
   createGroup,
   getGroupDetailByIdOrCode,
   joinGroupByInvite,
+  listGroupsForUser,
   updateMember,
 } from "./repository";
 import {
@@ -264,5 +265,24 @@ describe("per-user friendships and direct messaging", () => {
     expect(detail.members.map((m) => formatMemberName(m, yu))).toEqual(["我", "Hsuan"]);
     // On Hsuan's screen: yU & 我
     expect(detail.members.map((m) => formatMemberName(m, hsuan))).toEqual(["yU", "我"]);
+
+    // Verify per-user group scoping: outsider does not see yU & Hsuan's claimed group
+    const outsider = registerWithEmail({
+      email: "outsider@example.com",
+      password: "password123",
+      displayName: "小三",
+      handle: "@outsider",
+    });
+    expect(listGroupsForUser(yu).some((g) => g.id === group.id)).toBe(true);
+    expect(listGroupsForUser(hsuan).some((g) => g.id === group.id)).toBe(true);
+    expect(listGroupsForUser(outsider).some((g) => g.id === group.id)).toBe(false);
+
+    // Once outsider joins via invite link, they see the group too
+    joinGroupByInvite(group.shareCode, {
+      name: outsider.displayName,
+      userId: outsider.id,
+      avatarColor: outsider.avatarColor,
+    });
+    expect(listGroupsForUser(outsider).some((g) => g.id === group.id)).toBe(true);
   });
 });

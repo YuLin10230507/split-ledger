@@ -19,7 +19,14 @@ import {
   User,
   X,
 } from "lucide-react";
-import { CATEGORIES, formatMemberName, formatMoney, GROUP_MODES, SPLIT_TYPE_LABELS } from "@/lib/constants";
+import {
+  CATEGORIES,
+  formatMemberName,
+  formatMoney,
+  GROUP_MODES,
+  isCurrentUserMember,
+  SPLIT_TYPE_LABELS,
+} from "@/lib/constants";
 import type {
   AnalyticsSummary,
   Expense,
@@ -58,20 +65,25 @@ export interface GroupPayload {
 }
 
 interface SplitLedgerAppProps {
+  initialUser: UserProfile;
   initialGroups: GroupSummary[];
   initialPayload: GroupPayload | null;
 }
 
 type ActiveTab = "expenses" | "settlement" | "recurring" | "analytics" | "settings";
 
-export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerAppProps) {
+export function SplitLedgerApp({
+  initialUser,
+  initialGroups,
+  initialPayload,
+}: SplitLedgerAppProps) {
   const [groups, setGroups] = useState<GroupSummary[]>(initialGroups);
   const [payload, setPayload] = useState<GroupPayload | null>(initialPayload);
   const [activeTab, setActiveTab] = useState<ActiveTab>("expenses");
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   // Modals & inline confirmation
-  const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
+  const [currentUser, setCurrentUser] = useState<UserProfile>(initialUser);
   const [social, setSocial] = useState<SocialOverview>(EMPTY_SOCIAL);
   const [showFriendsModal, setShowFriendsModal] = useState(false);
   const [chatTargetUserId, setChatTargetUserId] = useState<string | null>(null);
@@ -83,9 +95,8 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
   const [showGroupModal, setShowGroupModal] = useState(false);
   const [showExpenseModal, setShowExpenseModal] = useState(false);
   const [showInviteModal, setShowInviteModal] = useState(false);
-  const [pendingInviteJoin, setPendingInviteJoin] = useState(false);
-  const [joinDisplayName, setJoinDisplayName] = useState("");
   const [joiningInvite, setJoiningInvite] = useState(false);
+  const [claimingLegacyId, setClaimingLegacyId] = useState<string | null>(null);
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
   const [confirmingDeleteId, setConfirmingDeleteId] = useState<string | null>(null);
 
@@ -138,28 +149,8 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
   }, []);
 
   useEffect(() => {
-    applyThemeColor(loadSavedThemeColor());
-    fetch("/api/auth/me", { cache: "no-store" })
-      .then((r) => r.json())
-      .then((d) => {
-        if (d.user) {
-          setCurrentUser(d.user);
-          if (d.user.themeHex) applyThemeColor(d.user.themeHex);
-        }
-      })
-      .catch(() => {});
-
-    if (typeof window !== "undefined") {
-      const params = new URLSearchParams(window.location.search);
-      if (params.get("invite") === "1") {
-        setShowInviteModal(true);
-      }
-      const notice = params.get("auth_notice");
-      if (notice) {
-        setToast(notice);
-      }
-    }
-  }, []);
+    applyThemeColor(initialUser.themeHex || loadSavedThemeColor());
+  }, [initialUser.themeHex]);
 
   // Load personal friends & subscribe to real-time social SSE whenever logged in
   useEffect(() => {
@@ -344,11 +335,26 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
     e.preventDefault();
     const code = joinCode.trim().toUpperCase();
     if (!code) return;
-    const ok = await loadGroup(code);
-    if (ok) {
+    try {
+      const res = await fetch(`/api/groups/${encodeURIComponent(code)}/join`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || "找不到該分帳群組");
+        return;
+      }
+      handlePayloadUpdated(data);
       setJoinCode("");
-      refreshGroupList();
-      showToast(`已開啟協作群組 #${code}`);
+      setSidebarOpen(false);
+      if (typeof window !== "undefined" && data.group?.shareCode) {
+        window.history.replaceState(null, "", `/g/${data.group.shareCode}`);
+      }
+      showToast(`已加入「${data.group?.name ?? code}」`);
+    } catch {
+      showToast("網路連線異常，請重試");
     }
   };
 
@@ -748,6 +754,62 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
                   </button>
                 </div>
               </header>
+
+              {/* One-tap claim banner for legacy unlinked '我' member */}
+              {(() => {
+                const hasSelf = group.members.some((m) => isCurrentUserMember(m, currentUser));
+                const legacyMe = !hasSelf
+                  ? group.members.find((m) => !m.userId && m.name.trim() === "我")
+                  : null;
+                if (!legacyMe) return null;
+                return (
+                  <div
+                    className="preview-strip"
+                    style={{
+                      marginBottom: 14,
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 10,
+                      border: "0.5px solid var(--brand)",
+                      background: "var(--brand-soft)",
+                    }}
+                  >
+                    <span style={{ fontSize: 13.5, fontWeight: 500, color: "var(--ink-primary)" }}>
+                      群組裡的「我」是你的帳號（{currentUser.displayName}）嗎？
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      disabled={claimingLegacyId === legacyMe.id}
+                      onClick={async () => {
+                        setClaimingLegacyId(legacyMe.id);
+                        try {
+                          const res = await fetch(
+                            `/api/groups/${group.id}/members/${legacyMe.id}`,
+                            {
+                              method: "PATCH",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({ claimSelf: true }),
+                            }
+                          );
+                          const data = await res.json();
+                          if (res.ok) {
+                            handlePayloadUpdated(data);
+                            showToast(`已綁定為 ${currentUser.displayName}`);
+                          } else {
+                            showToast(data.error || "綁定失敗");
+                          }
+                        } finally {
+                          setClaimingLegacyId(null);
+                        }
+                      }}
+                    >
+                      {claimingLegacyId === legacyMe.id ? "綁定中..." : "這是我"}
+                    </button>
+                  </div>
+                );
+              })()}
 
               {/* KPI Strip (Clean 3-card summary) */}
               <section className="kpi-strip" aria-label="群組摘要">
@@ -1229,7 +1291,7 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
         />
       )}
 
-      {/* Invite / Self-Join Modal */}
+      {/* Invite Modal */}
       {showInviteModal && group && (
         <div
           className="modal-backdrop"
@@ -1254,13 +1316,13 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
             </div>
             <div className="modal-body">
               <div className="field">
-                <span className="label">邀請連結</span>
+                <span className="label">邀請連結（朋友登入後自動加入）</span>
                 <div className="summary-box" style={{ padding: "10px 12px" }}>
                   {`${shareUrl}?invite=1`}
                 </div>
                 <button
                   type="button"
-                  className="btn btn-secondary btn-sm"
+                  className="btn btn-primary btn-sm"
                   style={{ alignSelf: "flex-start" }}
                   onClick={async () => {
                     try {
@@ -1275,102 +1337,34 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
                 </button>
               </div>
 
-              {currentUser ? (
-                group.members.some(
-                  (m) =>
-                    m.userId === currentUser.id ||
-                    m.name.trim().toLowerCase() === currentUser.displayName.trim().toLowerCase()
-                ) ? (
-                  <div className="preview-strip" style={{ alignItems: "center", textAlign: "center" }}>
-                    你已在此群組中
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    disabled={joiningInvite}
-                    onClick={async () => {
-                      setJoiningInvite(true);
-                      try {
-                        const res = await fetch(`/api/groups/${group.id}/join`, {
-                          method: "POST",
-                          headers: { "Content-Type": "application/json" },
-                          body: JSON.stringify({ name: currentUser.displayName }),
-                        });
-                        const data = await res.json();
-                        if (!res.ok) {
-                          showToast(data.error || "加入失敗");
-                          return;
-                        }
-                        handlePayloadUpdated(data);
-                        setShowInviteModal(false);
-                        showToast(`已加入「${group.name}」`);
-                      } finally {
-                        setJoiningInvite(false);
+              {!group.members.some((m) => isCurrentUserMember(m, currentUser)) && (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={joiningInvite}
+                  onClick={async () => {
+                    setJoiningInvite(true);
+                    try {
+                      const res = await fetch(`/api/groups/${group.id}/join`, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({}),
+                      });
+                      const data = await res.json();
+                      if (!res.ok) {
+                        showToast(data.error || "加入失敗");
+                        return;
                       }
-                    }}
-                  >
-                    {joiningInvite ? "加入中..." : `以「${currentUser.displayName}」加入群組`}
-                  </button>
-                )
-              ) : (
-                <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    onClick={() => {
-                      setPendingInviteJoin(true);
+                      handlePayloadUpdated(data);
                       setShowInviteModal(false);
-                      setShowAuthModal(true);
-                    }}
-                  >
-                    登入 / 註冊並加入群組
-                  </button>
-
-                  <form
-                    className="field"
-                    onSubmit={async (e) => {
-                      e.preventDefault();
-                      if (!joinDisplayName.trim()) return;
-                      setJoiningInvite(true);
-                      try {
-                        const res = await fetch(`/api/groups/${group.id}/join`, {
-                          method: "POST",
-                          headers: { "Content-Type": "application/json" },
-                          body: JSON.stringify({ name: joinDisplayName.trim() }),
-                        });
-                        const data = await res.json();
-                        if (!res.ok) {
-                          showToast(data.error || "加入失敗");
-                          return;
-                        }
-                        handlePayloadUpdated(data);
-                        setJoinDisplayName("");
-                        setShowInviteModal(false);
-                        showToast(`已加入「${group.name}」`);
-                      } finally {
-                        setJoiningInvite(false);
-                      }
-                    }}
-                  >
-                    <div style={{ display: "flex", gap: 8 }}>
-                      <input
-                        id="invite-join-name"
-                        className="input"
-                        placeholder="或先填暱稱加入..."
-                        value={joinDisplayName}
-                        onChange={(e) => setJoinDisplayName(e.target.value)}
-                      />
-                      <button
-                        type="submit"
-                        className="btn btn-secondary"
-                        disabled={joiningInvite || !joinDisplayName.trim()}
-                      >
-                        {joiningInvite ? "..." : "加入"}
-                      </button>
-                    </div>
-                  </form>
-                </div>
+                      showToast(`已加入「${group.name}」`);
+                    } finally {
+                      setJoiningInvite(false);
+                    }
+                  }}
+                >
+                  {joiningInvite ? "加入中..." : `以「${currentUser.displayName}」加入群組`}
+                </button>
               )}
             </div>
           </div>
@@ -1399,34 +1393,11 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
       {/* Auth Modal */}
       {showAuthModal && (
         <AuthModal
-          onClose={() => {
-            setShowAuthModal(false);
-            setPendingInviteJoin(false);
-          }}
+          onClose={() => setShowAuthModal(false)}
           onAuthenticated={async (user) => {
             setCurrentUser(user);
             if (user.themeHex) applyThemeColor(user.themeHex);
             setShowAuthModal(false);
-
-            if (pendingInviteJoin && activeGroupId) {
-              setPendingInviteJoin(false);
-              try {
-                const res = await fetch(`/api/groups/${activeGroupId}/join`, {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ name: user.displayName }),
-                });
-                if (res.ok) {
-                  const data = await res.json();
-                  handlePayloadUpdated(data);
-                  showToast(`歡迎 ${user.displayName}，已加入群組！`);
-                  return;
-                }
-              } catch {
-                // Fall back to regular refresh below
-              }
-            }
-
             await refreshGroupList();
             if (activeGroupId) {
               await loadGroup(activeGroupId, false);
@@ -1437,7 +1408,7 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
       )}
 
       {/* Profile Modal (Avatar Upload, Handle, Payment Info, Account Deletion) */}
-      {showProfileModal && currentUser && (
+      {showProfileModal && (
         <ProfileModal
           user={currentUser}
           onClose={() => setShowProfileModal(false)}
@@ -1447,9 +1418,7 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
             if (activeGroupId) loadGroup(activeGroupId, false);
           }}
           onLoggedOut={() => {
-            setCurrentUser(null);
-            setSocial(EMPTY_SOCIAL);
-            setShowProfileModal(false);
+            window.location.href = "/";
           }}
           onToast={showToast}
         />

@@ -45,6 +45,58 @@ export function ensureSeeded(): void {
   // No demo data seeded — workspace starts completely clean for real users.
 }
 
+export function listGroupsForUser(user: {
+  id: string;
+  displayName: string;
+}): GroupSummary[] {
+  ensureSeeded();
+  const db = getDb();
+  const normalizedName = user.displayName.trim().toLowerCase();
+  const rows = db
+    .prepare(
+      `
+      SELECT
+        g.id,
+        g.share_code,
+        g.name,
+        g.mode,
+        g.base_currency,
+        g.description,
+        g.created_at,
+        g.updated_at,
+        (SELECT COUNT(*) FROM members m WHERE m.group_id = g.id) AS member_count,
+        (SELECT COUNT(*) FROM expenses e WHERE e.group_id = g.id AND e.is_settlement = 0) AS expense_count,
+        COALESCE((SELECT SUM(e.base_amount) FROM expenses e WHERE e.group_id = g.id AND e.is_settlement = 0), 0) AS total_spent_base
+      FROM groups g
+      WHERE EXISTS (
+        SELECT 1 FROM members m
+        WHERE m.group_id = g.id
+          AND (
+            m.user_id = ?
+            OR (m.user_id IS NULL AND LOWER(TRIM(m.name)) = ?)
+            OR (m.user_id IS NULL AND TRIM(m.name) = '我')
+          )
+      )
+      ORDER BY g.updated_at DESC
+    `
+    )
+    .all(user.id, normalizedName) as Array<Record<string, unknown>>;
+
+  return rows.map((r) => ({
+    id: String(r.id),
+    shareCode: String(r.share_code),
+    name: String(r.name),
+    mode: String(r.mode) as GroupMode,
+    baseCurrency: String(r.base_currency),
+    description: String(r.description),
+    memberCount: Number(r.member_count),
+    expenseCount: Number(r.expense_count),
+    totalSpentBase: Number(Number(r.total_spent_base).toFixed(2)),
+    createdAt: String(r.created_at),
+    updatedAt: String(r.updated_at),
+  }));
+}
+
 export function listGroups(): GroupSummary[] {
   ensureSeeded();
   const db = getDb();
@@ -843,17 +895,32 @@ export function joinGroupByInvite(
   const name = input.name.trim();
   if (!name) throw new Error("請輸入你的顯示名稱");
 
-  // If a member with the same userId or exact same name already exists, reuse it instead of duplicating
+  // Reuse existing member by userId or case-insensitive name match
   const existing = group.members.find(
-    (m) => (input.userId && m.userId === input.userId) || m.name === name
+    (m) =>
+      (input.userId && m.userId === input.userId) ||
+      m.name.trim().toLowerCase() === name.toLowerCase()
   );
-  const member =
-    existing ??
-    addMember(group.id, name, {
+
+  let member: Member;
+  if (existing) {
+    if (!existing.userId && input.userId) {
+      member = updateMember(group.id, existing.id, {
+        name,
+        userId: input.userId,
+        avatarUrl: input.avatarUrl ?? null,
+        avatarColor: input.avatarColor,
+      });
+    } else {
+      member = existing;
+    }
+  } else {
+    member = addMember(group.id, name, {
       userId: input.userId,
       avatarUrl: input.avatarUrl,
       avatarColor: input.avatarColor,
     });
+  }
 
   return { group: getGroupDetailByIdOrCode(group.id)!, member };
 }

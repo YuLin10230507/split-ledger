@@ -112,6 +112,40 @@ button {
   letter-spacing: -0.02em;
 }
 
+/* ==================== Full-Screen Login Gate ==================== */
+.auth-gate-screen {
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(20px + env(safe-area-inset-top, 0px)) 16px
+    calc(24px + env(safe-area-inset-bottom, 0px));
+  background: var(--bg-canvas);
+}
+
+.auth-gate-card {
+  width: 100%;
+  max-width: 420px;
+  padding: 28px 24px 22px;
+  border-radius: 24px;
+}
+
+.auth-gate-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.auth-gate-brand h1 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+
 /* ==================== App Shell ==================== */
 .app-shell {
   display: grid;

@@ -1,3 +1,4 @@
+import { getCurrentUser } from "@/lib/auth";
 import { realtimeHub } from "@/lib/realtime";
 import { getGroupDetailByIdOrCode } from "@/lib/repository";
 
@@ -7,6 +8,10 @@ export const dynamic = "force-dynamic";
 type RouteContext = { params: Promise<{ groupId: string }> };
 
 export async function GET(request: Request, context: RouteContext) {
+  const user = await getCurrentUser();
+  if (!user) {
+    return new Response("Unauthorized", { status: 401 });
+  }
   const { groupId } = await context.params;
   const group = getGroupDetailByIdOrCode(groupId);
   if (!group) {

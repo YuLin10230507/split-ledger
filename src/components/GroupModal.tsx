@@ -26,7 +26,6 @@ export function GroupModal({
   const [mode, setMode] = useState<GroupMode>("dining");
   const [baseCurrency, setBaseCurrency] = useState(currentUser?.defaultCurrency || "TWD");
   const [description, setDescription] = useState("");
-  const [creatorName, setCreatorName] = useState(currentUser?.displayName || "");
 
   // Personal friend picker state
   const [selectedFriendIds, setSelectedFriendIds] = useState<string[]>([]);
@@ -92,27 +91,21 @@ export function GroupModal({
     e.preventDefault();
     setError("");
     if (!name.trim()) {
-      setError("請輸入分帳本名稱");
-      return;
-    }
-
-    const rawCreator = creatorName.trim();
-    const creatorLabel =
-      rawCreator && rawCreator !== "我"
-        ? rawCreator
-        : currentUser?.displayName?.trim() || "";
-    if (!creatorLabel) {
-      setError("請輸入你的顯示暱稱（讓朋友辨識是誰）");
+      setError("請輸入群組名稱");
       return;
     }
 
     const linkedMembers = [
-      {
-        name: creatorLabel,
-        userId: currentUser?.id ?? null,
-        avatarUrl: currentUser?.avatarUrl ?? null,
-        avatarColor: currentUser?.avatarColor,
-      },
+      ...(currentUser
+        ? [
+            {
+              name: currentUser.displayName,
+              userId: currentUser.id,
+              avatarUrl: currentUser.avatarUrl,
+              avatarColor: currentUser.avatarColor,
+            },
+          ]
+        : []),
       ...selectedFriends.map((f) => ({
         name: f.name,
         userId: f.userId,
@@ -120,7 +113,6 @@ export function GroupModal({
         avatarColor: f.avatarColor,
       })),
     ];
-    const finalNames = Array.from(new Set(linkedMembers.map((m) => m.name)));
 
     setSubmitting(true);
     try {
@@ -132,7 +124,7 @@ export function GroupModal({
           mode,
           baseCurrency,
           description: description.trim(),
-          memberNames: finalNames,
+          memberNames: linkedMembers.map((m) => m.name),
           members: linkedMembers,
         }),
       });
@@ -227,31 +219,17 @@ export function GroupModal({
               </div>
             </div>
 
-            <div className="form-grid">
-              <div className="field">
-                <label className="label" htmlFor="new-group-creator">
-                  你的顯示名稱
-                </label>
-                <input
-                  id="new-group-creator"
-                  className="input"
-                  value={creatorName}
-                  onChange={(e) => setCreatorName(e.target.value)}
-                  placeholder="輸入你的暱稱"
-                />
-              </div>
-              <div className="field">
-                <label className="label" htmlFor="new-group-desc">
-                  備註（選填）
-                </label>
-                <input
-                  id="new-group-desc"
-                  className="input"
-                  placeholder="拆帳規則或活動日期"
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                />
-              </div>
+            <div className="field">
+              <label className="label" htmlFor="new-group-desc">
+                備註（選填）
+              </label>
+              <input
+                id="new-group-desc"
+                className="input"
+                placeholder="拆帳規則或活動日期"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+              />
             </div>
 
             {/* Personal Friend Picker */}
