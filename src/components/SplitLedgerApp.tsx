@@ -439,13 +439,13 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
           onClick={() => setSidebarOpen(true)}
           aria-label="切換分帳群組"
         >
-          <span>{group ? group.name : "選擇群組"}</span>
+          <span className="ios-group-switcher-label">{group ? group.name : "選擇群組"}</span>
           {groups.length > 1 && (
-            <span className="pill num" style={{ padding: "1px 6px", fontSize: 11 }}>
+            <span className="pill num" style={{ padding: "1px 6px", fontSize: 11, flexShrink: 0 }}>
               {groups.length}
             </span>
           )}
-          <ChevronDown size={15} />
+          <ChevronDown size={15} style={{ flexShrink: 0 }} />
         </button>
         <div className="ios-nav-actions">
           <button
@@ -479,15 +479,7 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
             )}
           </button>
           <button
-            type="button"
-            className="ios-circle-btn"
-            onClick={() => setShowInviteModal(true)}
-            disabled={!group}
-            aria-label="邀請好友"
-          >
-            <Share2 size={17} />
-          </button>
-          <button
+            id="ios-nav-add-expense-btn"
             type="button"
             className="ios-circle-btn primary"
             onClick={() => {
@@ -709,7 +701,16 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
                     <span>{group.members.length} 人</span>
                     <span>·</span>
                     <span>{group.baseCurrency}</span>
-                    <span className="share-badge num">#{group.shareCode}</span>
+                    <button
+                      type="button"
+                      className="share-badge num"
+                      onClick={() => setShowInviteModal(true)}
+                      aria-label="邀請與分享"
+                      style={{ cursor: "pointer" }}
+                    >
+                      <Share2 size={11} />
+                      <span>#{group.shareCode}</span>
+                    </button>
                     {liveConnected && (
                       <span className="sync-indicator" title="即時同步中">
                         <span className="sync-dot" />
@@ -1112,6 +1113,23 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
           )}
         </main>
       </div>
+
+      {/* iOS Thumb-Zone Floating Add Expense Button (mobile) */}
+      {group && payload && (
+        <button
+          id="ios-fab-add-expense-btn"
+          type="button"
+          className="ios-fab"
+          onClick={() => {
+            setEditingExpense(null);
+            setShowExpenseModal(true);
+          }}
+          aria-label="新增支出"
+        >
+          <Plus size={19} strokeWidth={2.5} />
+          <span>記一筆</span>
+        </button>
+      )}
 
       {/* iOS Bottom Tab Bar (mobile) */}
       {group && payload && (
