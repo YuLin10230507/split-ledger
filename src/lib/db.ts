@@ -153,6 +153,14 @@ function initSchema(db: DatabaseSync): void {
   if (!colNames.has("avatar_url")) {
     db.exec("ALTER TABLE members ADD COLUMN avatar_url TEXT");
   }
+
+  // Clean up legacy seeded demo friends from earlier versions without touching real user data
+  db.exec(`
+    DELETE FROM friends WHERE handle IN (
+      '@ming_lin', '@yijun_c', '@hao_chang', '@yutong_w',
+      '@poyu_chou', '@jiaying_t', '@han_wu', '@yawen_hsu'
+    );
+  `);
 }
 
 export function getDb(): DatabaseSync {

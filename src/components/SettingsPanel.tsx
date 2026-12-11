@@ -575,42 +575,67 @@ export function SettingsPanel({
               </div>
             </form>
 
-            {friends.map((f) => {
-              const inGroup = memberNamesSet.has(f.name);
-              return (
-                <div
-                  key={f.id}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    padding: "9px 0",
-                    borderBottom: "0.5px solid var(--border)",
-                  }}
-                >
-                  <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                    <span className="avatar" style={{ background: f.avatarColor }}>
-                      {f.name.slice(0, 1)}
-                    </span>
-                    <div>
-                      <div style={{ fontWeight: 500, fontSize: 14 }}>{f.name}</div>
-                      <div className="helper num">{f.handle}</div>
+            {friends.length === 0 ? (
+              <div className="helper" style={{ textAlign: "center", padding: "14px 8px" }}>
+                目前尚無好友，輸入暱稱加入好友後即可隨時邀請進分帳群組。
+              </div>
+            ) : (
+              friends.map((f) => {
+                const inGroup = memberNamesSet.has(f.name);
+                return (
+                  <div
+                    key={f.id}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      padding: "9px 0",
+                      borderBottom: "0.5px solid var(--border)",
+                    }}
+                  >
+                    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                      <span className="avatar" style={{ background: f.avatarColor }}>
+                        {f.name.slice(0, 1)}
+                      </span>
+                      <div>
+                        <div style={{ fontWeight: 500, fontSize: 14 }}>{f.name}</div>
+                        <div className="helper num">{f.handle}</div>
+                      </div>
+                    </div>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                      {inGroup ? (
+                        <span className="pill">已在群組</span>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          onClick={() => handleInviteFriendToGroup(f)}
+                        >
+                          邀請加入
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        style={{ color: "var(--negative)" }}
+                        onClick={async () => {
+                          const res = await fetch(`/api/friends?id=${encodeURIComponent(f.id)}`, {
+                            method: "DELETE",
+                          });
+                          const data = await res.json();
+                          if (res.ok) {
+                            setFriends(data.friends ?? []);
+                            onToast(`已移除好友 ${f.name}`);
+                          }
+                        }}
+                      >
+                        移除
+                      </button>
                     </div>
                   </div>
-                  {inGroup ? (
-                    <span className="pill">已在群組</span>
-                  ) : (
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-sm"
-                      onClick={() => handleInviteFriendToGroup(f)}
-                    >
-                      邀請加入
-                    </button>
-                  )}
-                </div>
-              );
-            })}
+                );
+              })
+            )}
           </div>
         </section>
       </div>

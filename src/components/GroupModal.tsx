@@ -281,71 +281,82 @@ export function GroupModal({ onClose, onCreated }: GroupModalProps) {
                 </div>
               )}
 
-              <div className="search-box" style={{ marginTop: 6 }}>
-                <Search size={15} />
-                <input
-                  className="input"
-                  placeholder="搜尋好友名稱或 @ID..."
-                  value={friendSearch}
-                  onChange={(e) => setFriendSearch(e.target.value)}
-                />
-              </div>
+              {friends.length === 0 ? (
+                <div
+                  className="preview-strip"
+                  style={{ textAlign: "center", padding: "18px 14px", color: "var(--ink-muted)" }}
+                >
+                  目前好友名單是空的，可點右上角「加新好友」，或先建立群組後直接用邀請連結找朋友加入。
+                </div>
+              ) : (
+                <>
+                  <div className="search-box" style={{ marginTop: 6 }}>
+                    <Search size={15} />
+                    <input
+                      className="input"
+                      placeholder="搜尋好友名稱或 @ID..."
+                      value={friendSearch}
+                      onChange={(e) => setFriendSearch(e.target.value)}
+                    />
+                  </div>
 
-              <div
-                style={{
-                  maxHeight: 190,
-                  overflowY: "auto",
-                  border: "0.5px solid var(--border)",
-                  borderRadius: "var(--radius-md)",
-                  marginTop: 6,
-                }}
-              >
-                {filteredFriends.map((f) => {
-                  const checked = selectedFriendIds.includes(f.id);
-                  return (
-                    <button
-                      key={f.id}
-                      type="button"
-                      onClick={() => toggleFriend(f.id)}
-                      style={{
-                        width: "100%",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        padding: "10px 12px",
-                        border: "none",
-                        borderBottom: "0.5px solid var(--border)",
-                        background: checked ? "var(--brand-soft)" : "var(--bg-surface)",
-                        textAlign: "left",
-                      }}
-                    >
-                      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                        <span className="avatar" style={{ background: f.avatarColor }}>
-                          {f.name.slice(0, 1)}
-                        </span>
-                        <div>
-                          <div style={{ fontWeight: 600, fontSize: 14 }}>{f.name}</div>
-                          <div className="helper num">{f.handle}</div>
-                        </div>
-                      </div>
-                      <span
-                        style={{
-                          width: 22,
-                          height: 22,
-                          borderRadius: "50%",
-                          display: "grid",
-                          placeItems: "center",
-                          border: checked ? "none" : "1.5px solid var(--border-strong)",
-                          background: checked ? "var(--brand)" : "transparent",
-                          color: "#fff",
-                        }}
-                      >
-                        {checked && <Check size={13} />}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
+                  <div
+                    style={{
+                      maxHeight: 190,
+                      overflowY: "auto",
+                      border: "0.5px solid var(--border)",
+                      borderRadius: "var(--radius-md)",
+                      marginTop: 6,
+                    }}
+                  >
+                    {filteredFriends.map((f) => {
+                      const checked = selectedFriendIds.includes(f.id);
+                      return (
+                        <button
+                          key={f.id}
+                          type="button"
+                          onClick={() => toggleFriend(f.id)}
+                          style={{
+                            width: "100%",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            padding: "10px 12px",
+                            border: "none",
+                            borderBottom: "0.5px solid var(--border)",
+                            background: checked ? "var(--brand-soft)" : "var(--bg-surface)",
+                            textAlign: "left",
+                          }}
+                        >
+                          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                            <span className="avatar" style={{ background: f.avatarColor }}>
+                              {f.name.slice(0, 1)}
+                            </span>
+                            <div>
+                              <div style={{ fontWeight: 600, fontSize: 14 }}>{f.name}</div>
+                              <div className="helper num">{f.handle}</div>
+                            </div>
+                          </div>
+                          <span
+                            style={{
+                              width: 22,
+                              height: 22,
+                              borderRadius: "50%",
+                              display: "grid",
+                              placeItems: "center",
+                              border: checked ? "none" : "1.5px solid var(--border-strong)",
+                              background: checked ? "var(--brand)" : "transparent",
+                              color: "#fff",
+                            }}
+                          >
+                            {checked && <Check size={13} />}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
 
               <span className="helper" style={{ display: "flex", alignItems: "center", gap: 5, marginTop: 4 }}>
                 <Link2 size={13} />
