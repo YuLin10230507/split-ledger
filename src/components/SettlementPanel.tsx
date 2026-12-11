@@ -11,12 +11,13 @@ import {
   Link2,
   Send,
 } from "lucide-react";
-import { formatMoney } from "@/lib/constants";
+import { formatMemberName, formatMoney } from "@/lib/constants";
 import { buildSettlementSummaryText } from "@/lib/export-utils";
-import type { GroupDetail, MemberBalance, SettlementTransfer } from "@/lib/types";
+import type { GroupDetail, MemberBalance, SettlementTransfer, UserProfile } from "@/lib/types";
 
 interface SettlementPanelProps {
   group: GroupDetail;
+  currentUser: UserProfile | null;
   balances: MemberBalance[];
   transfers: SettlementTransfer[];
   shareUrl: string;
@@ -26,12 +27,21 @@ interface SettlementPanelProps {
 
 export function SettlementPanel({
   group,
+  currentUser,
   balances,
   transfers,
   shareUrl,
   onUpdated,
   onToast,
 }: SettlementPanelProps) {
+  const memberById = useMemo(
+    () => new Map(group.members.map((m) => [m.id, m])),
+    [group.members]
+  );
+  const labelOf = (memberId: string, fallback: string) => {
+    const m = memberById.get(memberId);
+    return m ? formatMemberName(m, currentUser) : fallback;
+  };
   const [settlingIdx, setSettlingIdx] = useState<number | null>(null);
   const [fromId, setFromId] = useState(group.members[0]?.id ?? "");
   const [toId, setToId] = useState(group.members[1]?.id ?? group.members[0]?.id ?? "");
@@ -137,11 +147,11 @@ export function SettlementPanel({
                 {transfers.map((t, idx) => (
                   <div key={`${t.fromMemberId}-${t.toMemberId}`} className="transfer-card">
                     <div className="transfer-flow">
-                      <span>{t.fromMemberName}</span>
+                      <span>{labelOf(t.fromMemberId, t.fromMemberName)}</span>
                       <span className="transfer-arrow">
                         <ArrowRight size={16} />
                       </span>
-                      <span>{t.toMemberName}</span>
+                      <span>{labelOf(t.toMemberId, t.toMemberName)}</span>
                     </div>
                     <div className="transfer-right">
                       <span className="transfer-amount num">
@@ -183,7 +193,7 @@ export function SettlementPanel({
                 >
                   {group.members.map((m) => (
                     <option key={m.id} value={m.id}>
-                      {m.name}
+                      {formatMemberName(m, currentUser)}
                     </option>
                   ))}
                 </select>
@@ -200,7 +210,7 @@ export function SettlementPanel({
                 >
                   {group.members.map((m) => (
                     <option key={m.id} value={m.id}>
-                      {m.name}
+                      {formatMemberName(m, currentUser)}
                     </option>
                   ))}
                 </select>
@@ -258,14 +268,25 @@ export function SettlementPanel({
               const pct = Math.min(100, (Math.abs(b.netBalanceBase) / maxAbsBalance) * 100);
               const isPos = b.netBalanceBase > 0.01;
               const isNeg = b.netBalanceBase < -0.01;
+              const member = memberById.get(b.memberId);
+              const displayLabel = labelOf(b.memberId, b.memberName);
               return (
                 <div key={b.memberId} className="balance-row">
                   <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                    <span className="avatar" style={{ background: b.avatarColor }}>
-                      {b.memberName.slice(0, 1)}
+                    <span className="avatar" style={{ background: b.avatarColor, overflow: "hidden" }}>
+                      {member?.avatarUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={member.avatarUrl}
+                          alt={displayLabel}
+                          style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                        />
+                      ) : (
+                        displayLabel.slice(0, 1)
+                      )}
                     </span>
                     <div>
-                      <div style={{ fontWeight: 600, fontSize: 14 }}>{b.memberName}</div>
+                      <div style={{ fontWeight: 600, fontSize: 14 }}>{displayLabel}</div>
                       <div style={{ fontSize: 11.5, color: "var(--ink-muted)" }} className="num">
                         付 {formatMoney(b.totalPaidBase, group.baseCurrency)} · 攤{" "}
                         {formatMoney(b.totalOwedBase, group.baseCurrency)}

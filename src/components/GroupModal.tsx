@@ -26,7 +26,7 @@ export function GroupModal({
   const [mode, setMode] = useState<GroupMode>("dining");
   const [baseCurrency, setBaseCurrency] = useState(currentUser?.defaultCurrency || "TWD");
   const [description, setDescription] = useState("");
-  const [creatorName, setCreatorName] = useState(currentUser?.displayName || "我");
+  const [creatorName, setCreatorName] = useState(currentUser?.displayName || "");
 
   // Personal friend picker state
   const [selectedFriendIds, setSelectedFriendIds] = useState<string[]>([]);
@@ -96,7 +96,16 @@ export function GroupModal({
       return;
     }
 
-    const creatorLabel = creatorName.trim() || "我";
+    const rawCreator = creatorName.trim();
+    const creatorLabel =
+      rawCreator && rawCreator !== "我"
+        ? rawCreator
+        : currentUser?.displayName?.trim() || "";
+    if (!creatorLabel) {
+      setError("請輸入你的顯示暱稱（讓朋友辨識是誰）");
+      return;
+    }
+
     const linkedMembers = [
       {
         name: creatorLabel,
@@ -228,7 +237,7 @@ export function GroupModal({
                   className="input"
                   value={creatorName}
                   onChange={(e) => setCreatorName(e.target.value)}
-                  placeholder="我"
+                  placeholder="輸入你的暱稱"
                 />
               </div>
               <div className="field">

@@ -19,7 +19,7 @@ import {
   User,
   X,
 } from "lucide-react";
-import { CATEGORIES, formatMoney, GROUP_MODES, SPLIT_TYPE_LABELS } from "@/lib/constants";
+import { CATEGORIES, formatMemberName, formatMoney, GROUP_MODES, SPLIT_TYPE_LABELS } from "@/lib/constants";
 import type {
   AnalyticsSummary,
   Expense,
@@ -873,7 +873,7 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
                       <option value="all">全部付款人</option>
                       {group.members.map((m) => (
                         <option key={m.id} value={m.id}>
-                          {m.name}
+                          {formatMemberName(m, currentUser)}
                         </option>
                       ))}
                     </select>
@@ -916,6 +916,7 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
                             </div>
                             {list.map((exp) => {
                               const payer = memberMap.get(exp.payerId);
+                              const payerLabel = formatMemberName(payer, currentUser);
                               const cat = CATEGORIES[exp.category] ?? CATEGORIES.other;
                               return (
                                 <div
@@ -961,7 +962,7 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
                                       <div className="expense-splits-preview">
                                         {exp.splits.map((sp) => (
                                           <span key={sp.memberId} className="split-mini-tag num">
-                                            {memberMap.get(sp.memberId)?.name ?? "成員"} {formatMoney(sp.owedAmount, exp.currency)}
+                                            {formatMemberName(memberMap.get(sp.memberId), currentUser)} {formatMoney(sp.owedAmount, exp.currency)}
                                           </span>
                                         ))}
                                       </div>
@@ -978,16 +979,16 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
                                           // eslint-disable-next-line @next/next/no-img-element
                                           <img
                                             src={payer.avatarUrl}
-                                            alt={payer.name}
+                                            alt={payerLabel}
                                             style={{ width: "100%", height: "100%", objectFit: "cover" }}
                                           />
                                         ) : (
-                                          payer.name.slice(0, 1)
+                                          payerLabel.slice(0, 1)
                                         )}
                                       </span>
                                     )}
                                     <span>
-                                      {payer?.name ?? "未知"} {exp.isSettlement ? "轉帳" : "付"}
+                                      {payerLabel} {exp.isSettlement ? "轉帳" : "付"}
                                     </span>
                                   </div>
 
@@ -1061,6 +1062,7 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
               {activeTab === "settlement" && (
                 <SettlementPanel
                   group={group}
+                  currentUser={currentUser}
                   balances={payload.balances}
                   transfers={payload.settlements}
                   shareUrl={shareUrl}
@@ -1073,6 +1075,7 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
               {activeTab === "recurring" && (
                 <RecurringPanel
                   group={group}
+                  currentUser={currentUser}
                   onUpdated={handlePayloadUpdated}
                   onToast={showToast}
                 />
@@ -1080,7 +1083,11 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
 
               {/* Tab 4: Analytics */}
               {activeTab === "analytics" && (
-                <AnalyticsPanel group={group} analytics={payload.analytics} />
+                <AnalyticsPanel
+                  group={group}
+                  currentUser={currentUser}
+                  analytics={payload.analytics}
+                />
               )}
 
               {/* Tab 5: Settings & Rates */}
@@ -1374,6 +1381,7 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
       {showExpenseModal && group && (
         <ExpenseModal
           group={group}
+          currentUser={currentUser}
           editingExpense={editingExpense}
           onClose={() => {
             setShowExpenseModal(false);

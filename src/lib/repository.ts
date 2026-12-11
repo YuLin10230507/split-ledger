@@ -95,16 +95,29 @@ export function getGroupDetailByIdOrCode(idOrCode: string): GroupDetail | null {
   const groupId = String(gRow.id);
 
   const memberRows = db
-    .prepare("SELECT * FROM members WHERE group_id = ? ORDER BY created_at ASC")
+    .prepare(
+      `SELECT
+        m.id,
+        m.group_id,
+        m.user_id,
+        COALESCE(u.display_name, m.name) AS resolved_name,
+        COALESCE(u.avatar_color, m.avatar_color) AS resolved_avatar_color,
+        COALESCE(u.avatar_url, m.avatar_url) AS resolved_avatar_url,
+        m.created_at
+       FROM members m
+       LEFT JOIN users u ON u.id = m.user_id
+       WHERE m.group_id = ?
+       ORDER BY m.created_at ASC`
+    )
     .all(groupId) as Array<Record<string, unknown>>;
 
   const members: Member[] = memberRows.map((m) => ({
     id: String(m.id),
     groupId: String(m.group_id),
     userId: m.user_id ? String(m.user_id) : null,
-    name: String(m.name),
-    avatarColor: String(m.avatar_color),
-    avatarUrl: m.avatar_url ? String(m.avatar_url) : null,
+    name: String(m.resolved_name),
+    avatarColor: String(m.resolved_avatar_color),
+    avatarUrl: m.resolved_avatar_url ? String(m.resolved_avatar_url) : null,
     createdAt: String(m.created_at),
   }));
 
@@ -397,6 +410,65 @@ export function removeMember(groupId: string, memberId: string): void {
       groupId
     );
   });
+}
+
+export function updateMember(
+  groupId: string,
+  memberId: string,
+  input: {
+    name?: string;
+    userId?: string | null;
+    avatarUrl?: string | null;
+    avatarColor?: string;
+  }
+): Member {
+  const db = getDb();
+  const existing = db
+    .prepare("SELECT * FROM members WHERE id = ? AND group_id = ?")
+    .get(memberId, groupId) as Record<string, unknown> | undefined;
+  if (!existing) throw new Error("找不到此成員");
+
+  const nextName = input.name !== undefined ? input.name.trim() : String(existing.name);
+  if (!nextName) throw new Error("成員名稱不可為空");
+
+  const nextUserId =
+    input.userId !== undefined ? input.userId : existing.user_id ? String(existing.user_id) : null;
+  const nextAvatarColor = input.avatarColor || String(existing.avatar_color);
+  const nextAvatarUrl =
+    input.avatarUrl !== undefined
+      ? input.avatarUrl
+      : existing.avatar_url
+        ? String(existing.avatar_url)
+        : null;
+
+  if (nextUserId) {
+    const dup = db
+      .prepare("SELECT id FROM members WHERE group_id = ? AND user_id = ? AND id != ?")
+      .get(groupId, nextUserId, memberId);
+    if (dup) {
+      throw new Error("你的帳號已綁定此群組的另一位成員");
+    }
+  }
+
+  const now = new Date().toISOString();
+  runInTransaction(db, () => {
+    db.prepare(
+      `UPDATE members
+       SET name = ?, user_id = ?, avatar_color = ?, avatar_url = ?
+       WHERE id = ? AND group_id = ?`
+    ).run(nextName, nextUserId, nextAvatarColor, nextAvatarUrl, memberId, groupId);
+    db.prepare("UPDATE groups SET updated_at = ? WHERE id = ?").run(now, groupId);
+  });
+
+  return {
+    id: memberId,
+    groupId,
+    userId: nextUserId,
+    name: nextName,
+    avatarColor: nextAvatarColor,
+    avatarUrl: nextAvatarUrl,
+    createdAt: String(existing.created_at),
+  };
 }
 
 export function upsertGroupRate(groupId: string, currency: string, rateToBase: number): GroupRate {

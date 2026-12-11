@@ -109,3 +109,24 @@ export const AVATAR_PALETTE = [
   "#8F6E5D",
   "#667A68",
 ];
+
+export function isCurrentUserMember(
+  member: { userId?: string | null; name: string } | undefined | null,
+  currentUser: { id: string; displayName: string } | null | undefined
+): boolean {
+  if (!member || !currentUser) return false;
+  if (member.userId && member.userId === currentUser.id) return true;
+  return (
+    !member.userId &&
+    member.name.trim().toLowerCase() === currentUser.displayName.trim().toLowerCase()
+  );
+}
+
+export function formatMemberName(
+  member: { userId?: string | null; name: string } | undefined | null,
+  currentUser: { id: string; displayName: string } | null | undefined
+): string {
+  if (!member) return "未知";
+  if (isCurrentUserMember(member, currentUser)) return "我";
+  return member.name;
+}

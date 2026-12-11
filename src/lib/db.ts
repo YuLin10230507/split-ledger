@@ -188,6 +188,15 @@ function initSchema(db: DatabaseSync): void {
       '@poyu_chou', '@jiaying_t', '@han_wu', '@yawen_hsu'
     );
   `);
+
+  // Repair any linked member whose name was previously saved as literal '我'
+  db.exec(`
+    UPDATE members
+    SET name = (SELECT u.display_name FROM users u WHERE u.id = members.user_id)
+    WHERE user_id IS NOT NULL
+      AND TRIM(name) = '我'
+      AND EXISTS (SELECT 1 FROM users u WHERE u.id = members.user_id);
+  `);
 }
 
 export function getDb(): DatabaseSync {

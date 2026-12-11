@@ -5,6 +5,7 @@ import { CalendarClock, Play, Plus, Trash2 } from "lucide-react";
 import {
   CATEGORIES,
   CURRENCIES,
+  formatMemberName,
   formatMoney,
   FREQUENCY_LABELS,
   SPLIT_TYPE_LABELS,
@@ -14,17 +15,19 @@ import type {
   GroupDetail,
   RecurringFrequency,
   SplitType,
+  UserProfile,
 } from "@/lib/types";
 
 interface RecurringPanelProps {
   group: GroupDetail;
+  currentUser: UserProfile | null;
   onUpdated: (payload: unknown) => void;
   onToast: (msg: string) => void;
 }
 
 type RecurringSplitType = Exclude<SplitType, "itemized">;
 
-export function RecurringPanel({ group, onUpdated, onToast }: RecurringPanelProps) {
+export function RecurringPanel({ group, currentUser, onUpdated, onToast }: RecurringPanelProps) {
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState<ExpenseCategory>("rent");
   const [amount, setAmount] = useState("");
@@ -44,7 +47,9 @@ export function RecurringPanel({ group, onUpdated, onToast }: RecurringPanelProp
   const [busyRuleId, setBusyRuleId] = useState<string | null>(null);
   const [error, setError] = useState("");
 
-  const memberNameMap = new Map(group.members.map((m) => [m.id, m.name]));
+  const memberNameMap = new Map(
+    group.members.map((m) => [m.id, formatMemberName(m, currentUser)])
+  );
 
   const handleCreateRule = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -276,7 +281,7 @@ export function RecurringPanel({ group, onUpdated, onToast }: RecurringPanelProp
               >
                 {group.members.map((m) => (
                   <option key={m.id} value={m.id}>
-                    {m.name}
+                    {memberNameMap.get(m.id)}
                   </option>
                 ))}
               </select>
@@ -342,7 +347,7 @@ export function RecurringPanel({ group, onUpdated, onToast }: RecurringPanelProp
               </span>
               {group.members.map((m) => (
                 <div key={m.id} className="split-input-row" style={{ gridTemplateColumns: "1fr 130px" }}>
-                  <span>{m.name}</span>
+                  <span>{memberNameMap.get(m.id)}</span>
                   <input
                     type="number"
                     step="any"

@@ -2,16 +2,18 @@
 
 import { useState } from "react";
 import { BarChart3 } from "lucide-react";
-import { formatMoney } from "@/lib/constants";
-import type { AnalyticsSummary, GroupDetail } from "@/lib/types";
+import { formatMemberName, formatMoney } from "@/lib/constants";
+import type { AnalyticsSummary, GroupDetail, UserProfile } from "@/lib/types";
 
 interface AnalyticsPanelProps {
   group: GroupDetail;
+  currentUser: UserProfile | null;
   analytics: AnalyticsSummary;
 }
 
-export function AnalyticsPanel({ group, analytics }: AnalyticsPanelProps) {
+export function AnalyticsPanel({ group, currentUser, analytics }: AnalyticsPanelProps) {
   const [hoveredCat, setHoveredCat] = useState<string | null>(null);
+  const memberById = new Map(group.members.map((m) => [m.id, m]));
 
   if (analytics.expenseCount === 0) {
     return (
@@ -148,13 +150,25 @@ export function AnalyticsPanel({ group, analytics }: AnalyticsPanelProps) {
         </div>
         <div className="surface-body">
           <div className="member-comp-list">
-            {analytics.memberComparison.map((m) => (
+            {analytics.memberComparison.map((m) => {
+              const member = memberById.get(m.memberId);
+              const label = member ? formatMemberName(member, currentUser) : m.memberName;
+              return (
               <div key={m.memberId}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 600, fontSize: 13.5 }}>
-                  <span className="avatar avatar-sm" style={{ background: m.avatarColor }}>
-                    {m.memberName.slice(0, 1)}
+                  <span className="avatar avatar-sm" style={{ background: m.avatarColor, overflow: "hidden" }}>
+                    {member?.avatarUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={member.avatarUrl}
+                        alt={label}
+                        style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                      />
+                    ) : (
+                      label.slice(0, 1)
+                    )}
                   </span>
-                  <span>{m.memberName}</span>
+                  <span>{label}</span>
                 </div>
                 <div className="member-comp-bars">
                   <div className="comp-bar-row">
@@ -189,7 +203,8 @@ export function AnalyticsPanel({ group, analytics }: AnalyticsPanelProps) {
                   </div>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       </section>

@@ -5,8 +5,10 @@ import { Plus, Trash2, X } from "lucide-react";
 import {
   CATEGORIES,
   CURRENCIES,
+  formatMemberName,
   formatMoney,
   getDefaultExchangeRate,
+  isCurrentUserMember,
   SPLIT_TYPE_LABELS,
 } from "@/lib/constants";
 import { computeExpenseSplits } from "@/lib/split-engine";
@@ -16,10 +18,12 @@ import type {
   ExpenseItem,
   GroupDetail,
   SplitType,
+  UserProfile,
 } from "@/lib/types";
 
 interface ExpenseModalProps {
   group: GroupDetail;
+  currentUser: UserProfile | null;
   editingExpense?: Expense | null;
   onClose: () => void;
   onSaved: (payload: unknown) => void;
@@ -27,11 +31,13 @@ interface ExpenseModalProps {
 
 export function ExpenseModal({
   group,
+  currentUser,
   editingExpense,
   onClose,
   onSaved,
 }: ExpenseModalProps) {
   const defaultMemberIds = group.members.map((m) => m.id);
+  const selfMember = group.members.find((m) => isCurrentUserMember(m, currentUser));
   const [title, setTitle] = useState(editingExpense?.title ?? "");
   const [category, setCategory] = useState<ExpenseCategory>(
     editingExpense?.category ?? (group.mode === "living" ? "utilities" : "food")
@@ -52,7 +58,7 @@ export function ExpenseModal({
     editingExpense ? String(editingExpense.amount) : ""
   );
   const [payerId, setPayerId] = useState(
-    editingExpense?.payerId ?? group.members[0]?.id ?? ""
+    editingExpense?.payerId ?? selfMember?.id ?? group.members[0]?.id ?? ""
   );
   const [expenseDate, setExpenseDate] = useState(
     editingExpense?.expenseDate ?? new Date().toISOString().slice(0, 10)
@@ -258,7 +264,9 @@ export function ExpenseModal({
     }
   };
 
-  const memberNameMap = new Map(group.members.map((m) => [m.id, m.name]));
+  const memberNameMap = new Map(
+    group.members.map((m) => [m.id, formatMemberName(m, currentUser)])
+  );
 
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="expense-modal-title">
@@ -333,7 +341,7 @@ export function ExpenseModal({
                 >
                   {group.members.map((m) => (
                     <option key={m.id} value={m.id}>
-                      {m.name}
+                      {memberNameMap.get(m.id)}
                     </option>
                   ))}
                 </select>
@@ -431,6 +439,7 @@ export function ExpenseModal({
                 <div className="chip-grid">
                   {group.members.map((m) => {
                     const selected = participantIds.includes(m.id);
+                    const label = memberNameMap.get(m.id) ?? m.name;
                     return (
                       <button
                         key={m.id}
@@ -439,9 +448,9 @@ export function ExpenseModal({
                         onClick={() => toggleParticipant(m.id)}
                       >
                         <span className="avatar avatar-sm" style={{ background: m.avatarColor }}>
-                          {m.name.slice(0, 1)}
+                          {label.slice(0, 1)}
                         </span>
-                        {m.name}
+                        {label}
                       </button>
                     );
                   })}
@@ -460,6 +469,7 @@ export function ExpenseModal({
                 </span>
                 <div>
                   {group.members.map((m) => {
+                    const label = memberNameMap.get(m.id) ?? m.name;
                     const owed = preview.ok
                       ? preview.data.splits.find((s) => s.memberId === m.id)?.owedAmount ?? 0
                       : 0;
@@ -467,9 +477,9 @@ export function ExpenseModal({
                       <div key={m.id} className="split-input-row">
                         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                           <span className="avatar avatar-sm" style={{ background: m.avatarColor }}>
-                            {m.name.slice(0, 1)}
+                            {label.slice(0, 1)}
                           </span>
-                          <span>{m.name}</span>
+                          <span>{label}</span>
                         </div>
                         <input
                           type="number"
@@ -553,7 +563,7 @@ export function ExpenseModal({
                               style={{ padding: "4px 9px", fontSize: 12 }}
                               onClick={() => toggleItemConsumer(idx, m.id)}
                             >
-                              {m.name}
+                              {memberNameMap.get(m.id)}
                             </button>
                           );
                         })}

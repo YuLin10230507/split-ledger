@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import {
   Check,
   Copy,
+  Edit3,
   Link2,
   MessageCircle,
   Palette,
@@ -12,8 +13,15 @@ import {
   Save,
   Trash2,
   UserPlus,
+  X,
 } from "lucide-react";
-import { CURRENCIES, getDefaultExchangeRate, GROUP_MODES } from "@/lib/constants";
+import {
+  CURRENCIES,
+  formatMemberName,
+  getDefaultExchangeRate,
+  GROUP_MODES,
+  isCurrentUserMember,
+} from "@/lib/constants";
 import {
   applyThemeColor,
   DEFAULT_THEME_HEX,
@@ -55,6 +63,9 @@ export function SettingsPanel({
 
   const [newMemberName, setNewMemberName] = useState("");
   const [addingMember, setAddingMember] = useState(false);
+  const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
+  const [editingMemberName, setEditingMemberName] = useState("");
+  const [busyMemberId, setBusyMemberId] = useState<string | null>(null);
 
   const [friendQuery, setFriendQuery] = useState("");
   const [addingFriend, setAddingFriend] = useState(false);
@@ -203,6 +214,50 @@ export function SettingsPanel({
       totalPendingRequests: data.totalPendingRequests ?? 0,
     });
     onToast(action === "accept" ? "已接受好友邀請！" : "已婉拒好友邀請");
+  };
+
+  const handleClaimMember = async (memberId: string) => {
+    setBusyMemberId(memberId);
+    try {
+      const res = await fetch(`/api/groups/${group.id}/members/${memberId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ claimSelf: true }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        onToast(data.error || "綁定失敗");
+        return;
+      }
+      onUpdated(data);
+      onToast(`已綁定為你的帳號（${currentUser?.displayName ?? ""}）`);
+    } finally {
+      setBusyMemberId(null);
+    }
+  };
+
+  const handleRenameMember = async (memberId: string) => {
+    const trimmed = editingMemberName.trim();
+    if (!trimmed) return;
+    setBusyMemberId(memberId);
+    try {
+      const res = await fetch(`/api/groups/${group.id}/members/${memberId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: trimmed }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        onToast(data.error || "改名失敗");
+        return;
+      }
+      setEditingMemberId(null);
+      setEditingMemberName("");
+      onUpdated(data);
+      onToast(`已更新成員名稱為 ${trimmed}`);
+    } finally {
+      setBusyMemberId(null);
+    }
   };
 
   const handleRemoveMember = async (memberId: string, memberName: string) => {
@@ -592,44 +647,125 @@ export function SettingsPanel({
               </button>
             </form>
 
-            {group.members.map((m) => (
-              <div
-                key={m.id}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  padding: "9px 0",
-                  borderBottom: "0.5px solid var(--border)",
-                }}
-              >
-                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                  <span
-                    className="avatar"
-                    style={{ background: m.avatarColor, overflow: "hidden" }}
+            {(() => {
+              const hasSelfMember = Boolean(
+                currentUser && group.members.some((x) => isCurrentUserMember(x, currentUser))
+              );
+              return group.members.map((m) => {
+                const isMe = isCurrentUserMember(m, currentUser);
+                const displayLabel = formatMemberName(m, currentUser);
+                const isEditing = editingMemberId === m.id;
+                const canClaim = Boolean(currentUser && !m.userId && !hasSelfMember);
+
+                return (
+                  <div
+                    key={m.id}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 8,
+                      padding: "9px 0",
+                      borderBottom: "0.5px solid var(--border)",
+                    }}
                   >
-                    {m.avatarUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={m.avatarUrl}
-                        alt={m.name}
-                        style={{ width: "100%", height: "100%", objectFit: "cover" }}
-                      />
+                    {isEditing ? (
+                      <form
+                        style={{ display: "flex", alignItems: "center", gap: 6, flex: 1 }}
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          handleRenameMember(m.id);
+                        }}
+                      >
+                        <input
+                          className="input"
+                          style={{ minHeight: 34, fontSize: 14 }}
+                          value={editingMemberName}
+                          onChange={(e) => setEditingMemberName(e.target.value)}
+                          autoFocus
+                        />
+                        <button
+                          type="submit"
+                          className="btn btn-primary btn-sm"
+                          disabled={busyMemberId === m.id || !editingMemberName.trim()}
+                        >
+                          <Check size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-icon"
+                          onClick={() => setEditingMemberId(null)}
+                          aria-label="取消"
+                        >
+                          <X size={14} />
+                        </button>
+                      </form>
                     ) : (
-                      m.name.slice(0, 1)
+                      <>
+                        <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+                          <span
+                            className="avatar"
+                            style={{ background: m.avatarColor, overflow: "hidden" }}
+                          >
+                            {m.avatarUrl ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={m.avatarUrl}
+                                alt={displayLabel}
+                                style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                              />
+                            ) : (
+                              displayLabel.slice(0, 1)
+                            )}
+                          </span>
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontWeight: 500, display: "flex", alignItems: "center", gap: 6 }}>
+                              <span>{displayLabel}</span>
+                              {isMe && m.name !== "我" && (
+                                <span className="helper">({m.name})</span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                        <div style={{ display: "flex", alignItems: "center", gap: 4, flexShrink: 0 }}>
+                          {canClaim && (
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-sm"
+                              disabled={busyMemberId === m.id}
+                              onClick={() => handleClaimMember(m.id)}
+                            >
+                              這是我
+                            </button>
+                          )}
+                          {!m.userId && (
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-icon"
+                              aria-label="重新命名"
+                              title="重新命名"
+                              onClick={() => {
+                                setEditingMemberId(m.id);
+                                setEditingMemberName(m.name === "我" ? "" : m.name);
+                              }}
+                            >
+                              <Edit3 size={14} />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            onClick={() => handleRemoveMember(m.id, displayLabel)}
+                          >
+                            移除
+                          </button>
+                        </div>
+                      </>
                     )}
-                  </span>
-                  <span style={{ fontWeight: 500 }}>{m.name}</span>
-                </div>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  onClick={() => handleRemoveMember(m.id, m.name)}
-                >
-                  移除
-                </button>
-              </div>
-            ))}
+                  </div>
+                );
+              });
+            })()}
           </div>
         </section>
 

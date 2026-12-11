@@ -3,7 +3,14 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { deleteUserAccount, registerWithEmail, updateUserProfile } from "./auth";
-import { createExpense, createGroup, getGroupDetailByIdOrCode, joinGroupByInvite } from "./repository";
+import { formatMemberName } from "./constants";
+import {
+  createExpense,
+  createGroup,
+  getGroupDetailByIdOrCode,
+  joinGroupByInvite,
+  updateMember,
+} from "./repository";
 import {
   areUsersFriends,
   getSocialOverview,
@@ -214,5 +221,48 @@ describe("per-user friendships and direct messaging", () => {
     expect(huaMember?.userId).toBe(friendUser.id);
     expect(detail.expenses).toHaveLength(1);
     expect(detail.expenses[0].title).toBe("拉麵晚餐");
+  });
+
+  it("shows '我' for the logged-in viewer and real nickname for the friend after claiming legacy '我'", () => {
+    const yu = registerWithEmail({
+      email: "yu@example.com",
+      password: "password123",
+      displayName: "yU",
+      handle: "@yu_real",
+    });
+    const hsuan = registerWithEmail({
+      email: "hsuan@example.com",
+      password: "password123",
+      displayName: "Hsuan",
+      handle: "@hsuan_real",
+    });
+
+    // Simulate legacy group created with literal "我" before login, then Hsuan joined
+    const group = createGroup({
+      name: "兩人帳本",
+      mode: "dining",
+      baseCurrency: "TWD",
+      memberNames: ["我"],
+    });
+    joinGroupByInvite(group.shareCode, {
+      name: hsuan.displayName,
+      userId: hsuan.id,
+      avatarColor: hsuan.avatarColor,
+    });
+
+    // yU claims the legacy "我" member row
+    const legacyMe = group.members[0];
+    updateMember(group.id, legacyMe.id, {
+      name: yu.displayName,
+      userId: yu.id,
+      avatarColor: yu.avatarColor,
+      avatarUrl: yu.avatarUrl,
+    });
+
+    const detail = getGroupDetailByIdOrCode(group.id)!;
+    // On yU's screen: 我 & Hsuan
+    expect(detail.members.map((m) => formatMemberName(m, yu))).toEqual(["我", "Hsuan"]);
+    // On Hsuan's screen: yU & 我
+    expect(detail.members.map((m) => formatMemberName(m, hsuan))).toEqual(["yU", "我"]);
   });
 });
