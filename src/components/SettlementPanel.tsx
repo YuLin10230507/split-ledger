@@ -122,21 +122,15 @@ export function SettlementPanel({
       <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
         <section className="surface">
           <div className="surface-header">
-            <div>
-              <h2 className="surface-title">智慧結算建議（最少轉帳次數）</h2>
-              <p className="surface-subtitle">
-                所有幣別已依匯率換算為 {group.baseCurrency}，自動抵銷循環債務
-              </p>
-            </div>
-            <span className="pill pill-brand num">共 {transfers.length} 筆轉帳</span>
+            <h2 className="surface-title">結算建議</h2>
+            <span className="pill pill-brand num">{transfers.length} 筆</span>
           </div>
 
           <div className="surface-body">
             {transfers.length === 0 ? (
-              <div className="empty-state" style={{ padding: "28px 16px" }}>
-                <CheckCircle2 size={36} color="var(--positive)" />
-                <h3>所有帳目已完全結清</h3>
-                <p>目前沒有任何未結清的款項。</p>
+              <div className="empty-state" style={{ padding: "26px 16px" }}>
+                <CheckCircle2 size={34} color="var(--positive)" />
+                <h3>已全部結清</h3>
               </div>
             ) : (
               <div className="transfer-list">
@@ -160,7 +154,7 @@ export function SettlementPanel({
                         onClick={() => handleRecordTransfer(t, idx)}
                       >
                         <Check size={14} />
-                        {settlingIdx === idx ? "記錄中..." : "標記已還款"}
+                        {settlingIdx === idx ? "..." : "已還款"}
                       </button>
                     </div>
                   </div>
@@ -173,16 +167,13 @@ export function SettlementPanel({
         {/* Manual partial/custom repayment */}
         <section className="surface">
           <div className="surface-header">
-            <div>
-              <h2 className="surface-title">手動記錄還款轉帳</h2>
-              <p className="surface-subtitle">若成員只先還部分金額或私下轉帳，可在此登錄</p>
-            </div>
+            <h2 className="surface-title">記錄還款</h2>
           </div>
           <form className="surface-body" onSubmit={handleCustomRepayment}>
             <div className="form-grid">
               <div className="field">
                 <label className="label" htmlFor="repay-from">
-                  付款方（還錢的人）
+                  付款人
                 </label>
                 <select
                   id="repay-from"
@@ -199,7 +190,7 @@ export function SettlementPanel({
               </div>
               <div className="field">
                 <label className="label" htmlFor="repay-to">
-                  收款方（收錢的人）
+                  收款人
                 </label>
                 <select
                   id="repay-to"
@@ -216,7 +207,7 @@ export function SettlementPanel({
               </div>
               <div className="field">
                 <label className="label" htmlFor="repay-amount">
-                  還款金額（{group.baseCurrency}）
+                  金額（{group.baseCurrency}）
                 </label>
                 <input
                   id="repay-amount"
@@ -231,12 +222,12 @@ export function SettlementPanel({
               </div>
               <div className="field">
                 <label className="label" htmlFor="repay-note">
-                  備註（選填）
+                  備註
                 </label>
                 <input
                   id="repay-note"
                   className="input"
-                  placeholder="例如：LINE Pay 轉帳"
+                  placeholder="選填"
                   value={customNote}
                   onChange={(e) => setCustomNote(e.target.value)}
                 />
@@ -260,10 +251,7 @@ export function SettlementPanel({
       <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
         <section className="surface">
           <div className="surface-header">
-            <div>
-              <h2 className="surface-title">各成員淨收支總覽</h2>
-              <p className="surface-subtitle">正數代表應收回款項，負數代表尚須支付</p>
-            </div>
+            <h2 className="surface-title">成員餘額</h2>
           </div>
           <div className="surface-body">
             {balances.map((b) => {
@@ -279,7 +267,7 @@ export function SettlementPanel({
                     <div>
                       <div style={{ fontWeight: 600, fontSize: 14 }}>{b.memberName}</div>
                       <div style={{ fontSize: 11.5, color: "var(--ink-muted)" }} className="num">
-                        代墊 {formatMoney(b.totalPaidBase, group.baseCurrency)} · 消費{" "}
+                        付 {formatMoney(b.totalPaidBase, group.baseCurrency)} · 攤{" "}
                         {formatMoney(b.totalOwedBase, group.baseCurrency)}
                       </div>
                     </div>
@@ -302,9 +290,9 @@ export function SettlementPanel({
                     style={{ textAlign: "right", minWidth: 92 }}
                   >
                     {isPos
-                      ? `應收 ${formatMoney(b.netBalanceBase, group.baseCurrency)}`
+                      ? `收 ${formatMoney(b.netBalanceBase, group.baseCurrency)}`
                       : isNeg
-                        ? `應付 ${formatMoney(Math.abs(b.netBalanceBase), group.baseCurrency)}`
+                        ? `付 ${formatMoney(Math.abs(b.netBalanceBase), group.baseCurrency)}`
                         : "已結清"}
                   </div>
                 </div>
@@ -315,10 +303,7 @@ export function SettlementPanel({
 
         <section className="surface">
           <div className="surface-header">
-            <div>
-              <h2 className="surface-title">結算摘要與資料匯出</h2>
-              <p className="surface-subtitle">一鍵貼到 LINE 群組，或下載 Excel 相容 CSV 報表</p>
-            </div>
+            <h2 className="surface-title">分享與匯出</h2>
           </div>
           <div className="surface-body">
             <div className="summary-box">{summaryText}</div>
@@ -327,18 +312,18 @@ export function SettlementPanel({
                 id="copy-summary-btn"
                 type="button"
                 className="btn btn-primary btn-sm"
-                onClick={() => copyToClipboard(summaryText, "已複製結算摘要，可直接貼到聊天群組！")}
+                onClick={() => copyToClipboard(summaryText, "已複製結算摘要")}
               >
                 <Copy size={14} />
-                複製結算文字
+                複製摘要
               </button>
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
-                onClick={() => copyToClipboard(shareUrl, "已複製多人協作連結！")}
+                onClick={() => copyToClipboard(shareUrl, "已複製連結")}
               >
                 <Link2 size={14} />
-                複製協作連結
+                複製連結
               </button>
               <a
                 href={`/api/groups/${group.id}/export?format=csv`}
@@ -346,7 +331,7 @@ export function SettlementPanel({
                 style={{ textDecoration: "none" }}
               >
                 <Download size={14} />
-                匯出 CSV
+                CSV
               </a>
               <a
                 href={`/api/groups/${group.id}/export?format=json`}
@@ -354,7 +339,7 @@ export function SettlementPanel({
                 style={{ textDecoration: "none" }}
               >
                 <FileJson size={14} />
-                匯出 JSON
+                JSON
               </a>
             </div>
           </div>

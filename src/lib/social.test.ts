@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { deleteUserAccount, registerWithEmail, updateUserProfile } from "./auth";
+import { createExpense, createGroup, getGroupDetailByIdOrCode, joinGroupByInvite } from "./repository";
 import {
   areUsersFriends,
   getSocialOverview,
@@ -159,5 +160,59 @@ describe("per-user friendships and direct messaging", () => {
     // Deleting a user cascades cleanly without foreign key errors
     deleteUserAccount(charlie.id);
     expect(getSocialOverview(bob.id).friends).toHaveLength(0);
+  });
+
+  it("auto-links an unlinked group member when the friend registers afterward and preserves all expenses", () => {
+    const owner = registerWithEmail({
+      email: "owner@example.com",
+      password: "password123",
+      displayName: "小宇",
+      handle: "@yulin",
+    });
+
+    const group = createGroup({
+      name: "日常分帳",
+      mode: "dining",
+      baseCurrency: "TWD",
+      memberNames: ["小宇"],
+      members: [
+        {
+          name: owner.displayName,
+          userId: owner.id,
+          avatarUrl: owner.avatarUrl,
+          avatarColor: owner.avatarColor,
+        },
+      ],
+    });
+
+    // Friend joins by nickname BEFORE registering an account
+    const joined = joinGroupByInvite(group.shareCode, { name: "小花" });
+    expect(joined.member.userId).toBeNull();
+
+    // Owner adds an expense in the group
+    createExpense(group.id, {
+      title: "拉麵晚餐",
+      category: "food",
+      amount: 600,
+      currency: "TWD",
+      payerId: group.members[0].id,
+      splitType: "equal",
+      participantIds: joined.group.members.map((m) => m.id),
+      expenseDate: "2026-12-11",
+    });
+
+    // Friend registers afterward with displayName "小花"
+    const friendUser = registerWithEmail({
+      email: "hua@example.com",
+      password: "password123",
+      displayName: "小花",
+      handle: "@hua",
+    });
+
+    const detail = getGroupDetailByIdOrCode(group.id)!;
+    const huaMember = detail.members.find((m) => m.name === "小花");
+    expect(huaMember?.userId).toBe(friendUser.id);
+    expect(detail.expenses).toHaveLength(1);
+    expect(detail.expenses[0].title).toBe("拉麵晚餐");
   });
 });

@@ -406,21 +406,19 @@ export function FriendsChatModal({
 
         {/* Logged-out guard */}
         {!currentUser ? (
-          <div className="empty-state" style={{ padding: "52px 24px" }}>
-            <MessageCircle size={38} color="var(--brand)" />
-            <h3>登入後開啟專屬好友與私訊</h3>
-            <p style={{ maxWidth: 320, margin: "6px auto 18px" }}>
-              每位成員皆擁有獨立的個人好友名單與一對一私訊紀錄，並支援多裝置即時同步。
-            </p>
+          <div className="empty-state" style={{ padding: "48px 24px" }}>
+            <MessageCircle size={36} color="var(--brand)" />
+            <h3>登入開啟好友與私訊</h3>
             <button
               type="button"
               className="btn btn-primary"
+              style={{ marginTop: 14 }}
               onClick={() => {
                 onClose();
                 onRequireAuth();
               }}
             >
-              登入 / 註冊帳號
+              登入 / 註冊
             </button>
           </div>
         ) : (
@@ -432,7 +430,7 @@ export function FriendsChatModal({
                   <input
                     className="input"
                     style={{ minHeight: 38, fontSize: 14 }}
-                    placeholder="輸入朋友的好友 ID（如 @ming）或註冊 Email..."
+                    placeholder="輸入 @ID 或 Email..."
                     value={addQuery}
                     onChange={(e) => {
                       setAddQuery(e.target.value);
@@ -445,7 +443,7 @@ export function FriendsChatModal({
                     className="btn btn-primary btn-sm"
                     disabled={sendingRequest || !addQuery.trim()}
                   >
-                    {sendingRequest ? "送出中..." : "送出邀請"}
+                    {sendingRequest ? "..." : "邀請"}
                   </button>
                 </div>
                 {addError && (
@@ -508,7 +506,7 @@ export function FriendsChatModal({
                 {social.outgoingRequests.length > 0 && (
                   <div className="chat-request-section muted">
                     <div className="chat-section-title">
-                      等待對方確認（{social.outgoingRequests.length}）
+                      等待確認（{social.outgoingRequests.length}）
                     </div>
                     {social.outgoingRequests.map((req) => (
                       <div key={req.id} className="chat-request-row">
@@ -545,7 +543,7 @@ export function FriendsChatModal({
                       <input
                         className="input"
                         style={{ minHeight: 36, fontSize: 13.5, paddingLeft: 32 }}
-                        placeholder="搜尋好友或 @ID..."
+                        placeholder="搜尋好友..."
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                       />
@@ -557,30 +555,28 @@ export function FriendsChatModal({
                 <div className="chat-friends-scroll">
                   {social.friends.length === 0 ? (
                     <div className="empty-state" style={{ padding: "36px 18px" }}>
-                      <UserPlus size={28} color="var(--brand)" />
-                      <h3 style={{ fontSize: 15 }}>還沒有好友</h3>
-                      <p style={{ fontSize: 13, margin: "4px 0 14px" }}>
-                        點擊右上角「加好友」輸入朋友的 @ID 或信箱，成為好友後就能私訊與快速邀請分帳。
-                      </p>
+                      <UserPlus size={26} color="var(--brand)" />
+                      <h3 style={{ fontSize: 15 }}>尚無好友</h3>
                       <button
                         type="button"
                         className="btn btn-secondary btn-sm"
+                        style={{ marginTop: 10 }}
                         onClick={() => setShowAddForm(true)}
                       >
                         <UserPlus size={14} />
-                        立即新增好友
+                        加好友
                       </button>
                     </div>
                   ) : filteredFriends.length === 0 ? (
                     <div className="helper" style={{ textAlign: "center", padding: "24px 12px" }}>
-                      找不到符合「{searchQuery}」的好友
+                      找不到「{searchQuery}」
                     </div>
                   ) : (
                     filteredFriends.map((f) => {
                       const isSelected = f.userId === selectedFriendUserId;
                       const preview = f.lastMessage
                         ? `${f.lastMessage.senderId === currentUser.id ? "你：" : ""}${f.lastMessage.body}`
-                        : `${f.handle} · 點擊開始私訊`;
+                        : f.handle;
                       return (
                         <button
                           key={f.id}
@@ -623,11 +619,8 @@ export function FriendsChatModal({
               <div className="chat-thread-pane">
                 {!activeFriend ? (
                   <div className="empty-state" style={{ margin: "auto", padding: "40px 24px" }}>
-                    <MessageCircle size={34} color="var(--ink-muted)" />
-                    <h3 style={{ fontSize: 16 }}>選擇一位好友開始私訊</h3>
-                    <p style={{ fontSize: 13, maxWidth: 260, margin: "4px auto 0" }}>
-                      點擊左側好友即可一對一聊天、核對帳目或快速複製對方的收款資訊。
-                    </p>
+                    <MessageCircle size={32} color="var(--ink-muted)" />
+                    <h3 style={{ fontSize: 15 }}>選擇好友開始私訊</h3>
                   </div>
                 ) : (
                   <>

@@ -83,6 +83,7 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
   const [showGroupModal, setShowGroupModal] = useState(false);
   const [showExpenseModal, setShowExpenseModal] = useState(false);
   const [showInviteModal, setShowInviteModal] = useState(false);
+  const [pendingInviteJoin, setPendingInviteJoin] = useState(false);
   const [joinDisplayName, setJoinDisplayName] = useState("");
   const [joiningInvite, setJoiningInvite] = useState(false);
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
@@ -220,50 +221,77 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
   }, [toast]);
 
   const refreshGroupList = useCallback(async () => {
-    const res = await fetch("/api/groups", { cache: "no-store" });
-    if (res.ok) {
-      const data = await res.json();
-      setGroups(data.groups ?? []);
+    try {
+      const res = await fetch("/api/groups", { cache: "no-store" });
+      if (res.ok) {
+        const data = await res.json();
+        setGroups(data.groups ?? []);
+      }
+    } catch {
+      // Ignore transient network errors
     }
   }, []);
 
   const loadGroup = useCallback(
     async (idOrCode: string, updateUrl = true) => {
-      const res = await fetch(`/api/groups/${encodeURIComponent(idOrCode)}`, {
-        cache: "no-store",
-      });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        showToast(err.error || "找不到該分帳群組");
+      try {
+        const res = await fetch(`/api/groups/${encodeURIComponent(idOrCode)}`, {
+          cache: "no-store",
+        });
+        if (!res.ok) {
+          if (updateUrl) {
+            const err = await res.json().catch(() => ({}));
+            showToast(err.error || "找不到該分帳群組");
+          }
+          return false;
+        }
+        const data: GroupPayload = await res.json();
+        setPayload(data);
+        if (updateUrl) {
+          setCategoryFilter("all");
+          setPayerFilter("all");
+          setMonthFilter("all");
+          setSearchQuery("");
+          setSidebarOpen(false);
+          if (typeof window !== "undefined") {
+            window.history.replaceState(null, "", `/g/${data.group.shareCode}`);
+          }
+        }
+        return true;
+      } catch {
         return false;
       }
-      const data: GroupPayload = await res.json();
-      setPayload(data);
-      setCategoryFilter("all");
-      setPayerFilter("all");
-      setMonthFilter("all");
-      setSearchQuery("");
-      setSidebarOpen(false);
-      if (updateUrl && typeof window !== "undefined") {
-        window.history.replaceState(null, "", `/g/${data.group.shareCode}`);
-      }
-      return true;
     },
     [showToast]
   );
 
   const activeGroupId = payload?.group.id;
 
-  // Live SSE real-time collaboration subscription
+  const syncAll = useCallback(() => {
+    refreshGroupList();
+    if (activeGroupId) {
+      loadGroup(activeGroupId, false);
+    }
+    if (currentUser) {
+      refreshSocial();
+    }
+  }, [activeGroupId, currentUser, loadGroup, refreshGroupList, refreshSocial]);
+
+  // Live SSE real-time collaboration subscription + reconnect refetch
   useEffect(() => {
     if (!activeGroupId) {
-      setLiveConnected(false);
       return;
     }
 
+    let hasConnectedOnce = false;
     const source = new EventSource(`/api/groups/${activeGroupId}/events`);
     source.addEventListener("connected", () => {
       setLiveConnected(true);
+      if (hasConnectedOnce) {
+        loadGroup(activeGroupId, false);
+        refreshGroupList();
+      }
+      hasConnectedOnce = true;
     });
     source.addEventListener("sync", () => {
       loadGroup(activeGroupId, false);
@@ -278,6 +306,29 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
       setLiveConnected(false);
     };
   }, [activeGroupId, loadGroup, refreshGroupList]);
+
+  // Refetch on iOS PWA resume / tab focus + 15s lightweight fallback sync
+  useEffect(() => {
+    const onVisibleOrFocus = () => {
+      if (document.visibilityState === "visible") {
+        syncAll();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibleOrFocus);
+    window.addEventListener("focus", onVisibleOrFocus);
+
+    const interval = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        syncAll();
+      }
+    }, 15000);
+
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibleOrFocus);
+      window.removeEventListener("focus", onVisibleOrFocus);
+      clearInterval(interval);
+    };
+  }, [syncAll]);
 
   const handlePayloadUpdated = useCallback(
     (next: unknown) => {
@@ -388,7 +439,12 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
           onClick={() => setSidebarOpen(true)}
           aria-label="切換分帳群組"
         >
-          <span>{group ? group.name : "選擇帳本"}</span>
+          <span>{group ? group.name : "選擇群組"}</span>
+          {groups.length > 1 && (
+            <span className="pill num" style={{ padding: "1px 6px", fontSize: 11 }}>
+              {groups.length}
+            </span>
+          )}
           <ChevronDown size={15} />
         </button>
         <div className="ios-nav-actions">
@@ -439,7 +495,7 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
               setShowExpenseModal(true);
             }}
             disabled={!group}
-            aria-label="新增支出"
+            aria-label="記一筆"
           >
             <Plus size={19} />
           </button>
@@ -458,7 +514,6 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
             </div>
             <div>
               <div className="brand-name">平帳 SplitLedger</div>
-              <div className="brand-sub">多人即時協作分帳本</div>
             </div>
             {sidebarOpen && (
               <button
@@ -506,11 +561,13 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
             </span>
             <div style={{ minWidth: 0, flex: 1 }}>
               <div className="group-item-name">
-                {currentUser ? currentUser.displayName : "登入 / 註冊帳號"}
+                {currentUser ? currentUser.displayName : "登入 / 註冊"}
               </div>
-              <div style={{ fontSize: 12, color: "var(--ink-muted)" }} className="num">
-                {currentUser ? currentUser.handle : "登入同步個人頭像與設定"}
-              </div>
+              {currentUser && (
+                <div style={{ fontSize: 12, color: "var(--ink-muted)" }} className="num">
+                  {currentUser.handle}
+                </div>
+              )}
             </div>
           </button>
 
@@ -540,13 +597,13 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
             </span>
             <div style={{ minWidth: 0, flex: 1 }}>
               <div className="group-item-name">好友與私訊</div>
-              <div style={{ fontSize: 12, color: "var(--ink-muted)" }}>
-                {currentUser
-                  ? activeSocial.friends.length > 0
-                    ? `${activeSocial.friends.length} 位好友 · 點擊私訊`
-                    : "透過 @ID 或信箱加好友"
-                  : "登入管理專屬好友與私訊"}
-              </div>
+              {currentUser && (
+                <div style={{ fontSize: 12, color: "var(--ink-muted)" }}>
+                  {activeSocial.friends.length > 0
+                    ? `${activeSocial.friends.length} 位好友`
+                    : "加好友"}
+                </div>
+              )}
             </div>
             {socialBadgeCount > 0 && (
               <span className="chat-unread-badge num">
@@ -564,14 +621,14 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
               onClick={() => setShowGroupModal(true)}
             >
               <Plus size={16} />
-              建立新分帳群組
+              新增群組
             </button>
 
             <form className="join-code-form" onSubmit={handleJoinByCode}>
               <input
                 id="join-code-input"
                 className="join-code-input num"
-                placeholder="輸入協作代碼..."
+                placeholder="邀請代碼"
                 value={joinCode}
                 onChange={(e) => setJoinCode(e.target.value)}
                 maxLength={10}
@@ -582,7 +639,7 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
             </form>
           </div>
 
-          <div className="sidebar-section-label">我的帳本（{groups.length}）</div>
+          <div className="sidebar-section-label">群組（{groups.length}）</div>
 
           <nav className="group-list">
             {groups.map((g) => {
@@ -613,14 +670,11 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
         {/* Main Workspace */}
         <main className="main-workspace">
           {!group || !payload ? (
-            <section className="surface" style={{ maxWidth: 520, margin: "28px auto" }}>
-              <div className="empty-state" style={{ padding: "48px 24px" }}>
-                <Receipt size={40} color="var(--brand)" />
-                <h3 style={{ fontSize: 20 }}>平帳 SplitLedger</h3>
-                <p style={{ maxWidth: 340, margin: "6px auto 20px" }}>
-                  建立第一個分帳群組，或輸入朋友分享的 6 碼邀請代碼立即加入一起記帳。
-                </p>
-                <div style={{ display: "flex", flexDirection: "column", gap: 12, maxWidth: 320, margin: "0 auto" }}>
+            <section className="surface" style={{ maxWidth: 460, margin: "28px auto" }}>
+              <div className="empty-state" style={{ padding: "44px 24px" }}>
+                <Receipt size={38} color="var(--brand)" />
+                <h3 style={{ fontSize: 19 }}>開始分帳</h3>
+                <div style={{ display: "flex", flexDirection: "column", gap: 12, maxWidth: 300, margin: "18px auto 0" }}>
                   <button
                     type="button"
                     className="btn btn-primary"
@@ -628,12 +682,12 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
                     onClick={() => setShowGroupModal(true)}
                   >
                     <Plus size={16} />
-                    建立第一個分帳群組
+                    新增群組
                   </button>
                   <form className="join-code-form" onSubmit={handleJoinByCode}>
                     <input
                       className="join-code-input num"
-                      placeholder="輸入邀請代碼加入..."
+                      placeholder="輸入邀請代碼"
                       value={joinCode}
                       onChange={(e) => setJoinCode(e.target.value)}
                       maxLength={10}
@@ -652,19 +706,18 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
                 <div className="workspace-title-block">
                   <h1>{group.name}</h1>
                   <div className="workspace-meta-row">
-                    <span className="pill pill-brand">{GROUP_MODES[group.mode].label}</span>
-                    <span>{group.members.length} 位成員</span>
-                    <span>主幣別 {group.baseCurrency}</span>
-                    <span className="share-badge num">代碼 #{group.shareCode}</span>
+                    <span>{group.members.length} 人</span>
+                    <span>·</span>
+                    <span>{group.baseCurrency}</span>
+                    <span className="share-badge num">#{group.shareCode}</span>
                     {liveConnected && (
-                      <span className="sync-indicator">
+                      <span className="sync-indicator" title="即時同步中">
                         <span className="sync-dot" />
-                        即時同步中
                       </span>
                     )}
                   </div>
                   {group.description && (
-                    <p style={{ margin: "8px 0 0", fontSize: 13.5, color: "var(--ink-secondary)" }}>
+                    <p style={{ margin: "6px 0 0", fontSize: 13, color: "var(--ink-muted)" }}>
                       {group.description}
                     </p>
                   )}
@@ -678,7 +731,7 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
                     onClick={copyShareLink}
                   >
                     <Share2 size={15} />
-                    分享協作連結
+                    分享
                   </button>
                   <button
                     id="add-expense-btn"
@@ -690,55 +743,39 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
                     }}
                   >
                     <Plus size={16} />
-                    新增支出
+                    記一筆
                   </button>
                 </div>
               </header>
 
-              {/* KPI Strip */}
-              <section className="kpi-strip" aria-label="群組關鍵摘要">
+              {/* KPI Strip (Clean 3-card summary) */}
+              <section className="kpi-strip" aria-label="群組摘要">
                 <div className="kpi-card">
-                  <div className="kpi-label">累計總消費</div>
+                  <div className="kpi-label">總消費</div>
                   <div className="kpi-value num">
                     {formatMoney(payload.analytics.totalSpentBase, group.baseCurrency)}
                   </div>
-                  <div className="kpi-sub">共 {payload.analytics.expenseCount} 筆支出紀錄</div>
+                  <div className="kpi-sub">{payload.analytics.expenseCount} 筆</div>
                 </div>
                 <div className="kpi-card">
-                  <div className="kpi-label">人均分攤金額</div>
+                  <div className="kpi-label">人均</div>
                   <div className="kpi-value num">
                     {formatMoney(payload.analytics.averagePerMemberBase, group.baseCurrency)}
                   </div>
-                  <div className="kpi-sub">
-                    平均每筆 {formatMoney(payload.analytics.averagePerExpenseBase, group.baseCurrency)}
-                  </div>
                 </div>
                 <div className="kpi-card">
-                  <div className="kpi-label">尚須結算筆數</div>
+                  <div className="kpi-label">待結算</div>
                   <div className="kpi-value num">
-                    {payload.settlements.length === 0 ? "已結清" : `${payload.settlements.length} 筆轉帳`}
-                  </div>
-                  <div className="kpi-sub">
                     {payload.settlements.length === 0
-                      ? "全體收支皆已平衡"
-                      : `待結清總額 ${formatMoney(
+                      ? "已結清"
+                      : formatMoney(
                           payload.settlements.reduce((s, t) => s + t.amountBase, 0),
                           group.baseCurrency
-                        )}`}
+                        )}
                   </div>
-                </div>
-                <div className="kpi-card">
-                  <div className="kpi-label">使用幣別 / 固定模板</div>
-                  <div className="kpi-value num">
-                    {Math.max(1, payload.analytics.byCurrency.length)} 種幣別
-                  </div>
-                  <div className="kpi-sub">
-                    {group.recurringRules.length > 0
-                      ? `${group.recurringRules.length} 個固定開銷模板`
-                      : group.rates.length > 0
-                        ? `已鎖定 ${group.rates.length} 組外幣匯率`
-                        : "支援多幣別即時換算"}
-                  </div>
+                  {payload.settlements.length > 0 && (
+                    <div className="kpi-sub">{payload.settlements.length} 筆轉帳</div>
+                  )}
                 </div>
               </section>
 
@@ -751,7 +788,7 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
                   onClick={() => setActiveTab("expenses")}
                 >
                   <Receipt size={16} />
-                  帳目明細
+                  明細
                   <span className="tab-count num">{group.expenses.length}</span>
                 </button>
                 <button
@@ -761,7 +798,7 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
                   onClick={() => setActiveTab("settlement")}
                 >
                   <ArrowLeftRight size={16} />
-                  智慧結算
+                  結算
                   {payload.settlements.length > 0 && (
                     <span className="tab-count num">{payload.settlements.length}</span>
                   )}
@@ -773,7 +810,7 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
                   onClick={() => setActiveTab("recurring")}
                 >
                   <CalendarClock size={16} />
-                  固定開銷
+                  固定
                   {group.recurringRules.length > 0 && (
                     <span className="tab-count num">{group.recurringRules.length}</span>
                   )}
@@ -785,7 +822,7 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
                   onClick={() => setActiveTab("analytics")}
                 >
                   <BarChart3 size={16} />
-                  消費統計
+                  統計
                 </button>
                 <button
                   id="tab-settings"
@@ -794,7 +831,7 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
                   onClick={() => setActiveTab("settings")}
                 >
                   <Settings size={16} />
-                  成員與匯率
+                  設定
                 </button>
               </nav>
 
@@ -807,7 +844,7 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
                       <input
                         id="expense-search-input"
                         className="input"
-                        placeholder="搜尋項目、品項或備註..."
+                        placeholder="搜尋帳目..."
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                       />
@@ -824,7 +861,7 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
                           {CATEGORIES[c].label}
                         </option>
                       ))}
-                      <option value="settlement">還款紀錄</option>
+                      <option value="settlement">還款</option>
                     </select>
                     <select
                       aria-label="篩選付款人"
@@ -835,7 +872,7 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
                       <option value="all">全部付款人</option>
                       {group.members.map((m) => (
                         <option key={m.id} value={m.id}>
-                          {m.name} 代墊
+                          {m.name}
                         </option>
                       ))}
                     </select>
@@ -859,9 +896,9 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
                   <section className="surface" style={{ overflow: "hidden" }}>
                     {expensesByDate.length === 0 ? (
                       <div className="empty-state">
-                        <Receipt size={36} />
-                        <h3>沒有符合條件的帳目</h3>
-                        <p>點擊右上角「新增支出」開始記錄第一筆共同消費。</p>
+                        <Receipt size={34} />
+                        <h3>尚無帳目</h3>
+                        <p style={{ margin: "4px 0 0", fontSize: 13 }}>點「記一筆」開始記錄</p>
                       </div>
                     ) : (
                       expensesByDate.map(([date, list]) => {
@@ -873,7 +910,7 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
                             <div className="date-group-header">
                               <span className="num">{date}</span>
                               <span className="num">
-                                當日支出 {formatMoney(dayTotal, group.baseCurrency)}
+                                {formatMoney(dayTotal, group.baseCurrency)}
                               </span>
                             </div>
                             {list.map((exp) => {
@@ -895,9 +932,9 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
                                       <div className="expense-title-line">
                                         <span className="expense-title">{exp.title}</span>
                                         <span className={`pill ${exp.isSettlement ? "pill-brand" : ""}`}>
-                                          {exp.isSettlement ? "還款紀錄" : cat.label}
+                                          {exp.isSettlement ? "還款" : cat.label}
                                         </span>
-                                        {!exp.isSettlement && (
+                                        {!exp.isSettlement && exp.splitType !== "equal" && (
                                           <span className="pill">
                                             {SPLIT_TYPE_LABELS[exp.splitType].label}
                                           </span>
@@ -913,19 +950,17 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
 
                                       {exp.items.length > 0 && (
                                         <div className="expense-sub">
-                                          品項：
                                           {exp.items
                                             .map((it) => `${it.name} ${formatMoney(it.amount, exp.currency)}`)
                                             .join("、")}
-                                          {exp.serviceFeeRate > 0 && `（+${exp.serviceFeeRate}% 服務費）`}
+                                          {exp.serviceFeeRate > 0 && ` (+${exp.serviceFeeRate}%)`}
                                         </div>
                                       )}
 
                                       <div className="expense-splits-preview">
                                         {exp.splits.map((sp) => (
                                           <span key={sp.memberId} className="split-mini-tag num">
-                                            {memberMap.get(sp.memberId)?.name ?? "成員"}：
-                                            {formatMoney(sp.owedAmount, exp.currency)}
+                                            {memberMap.get(sp.memberId)?.name ?? "成員"} {formatMoney(sp.owedAmount, exp.currency)}
                                           </span>
                                         ))}
                                       </div>
@@ -936,13 +971,22 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
                                     {payer && (
                                       <span
                                         className="avatar avatar-sm"
-                                        style={{ background: payer.avatarColor }}
+                                        style={{ background: payer.avatarColor, overflow: "hidden" }}
                                       >
-                                        {payer.name.slice(0, 1)}
+                                        {payer.avatarUrl ? (
+                                          // eslint-disable-next-line @next/next/no-img-element
+                                          <img
+                                            src={payer.avatarUrl}
+                                            alt={payer.name}
+                                            style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                                          />
+                                        ) : (
+                                          payer.name.slice(0, 1)
+                                        )}
                                       </span>
                                     )}
                                     <span>
-                                      {payer?.name ?? "未知"} {exp.isSettlement ? "轉帳" : "代墊"}
+                                      {payer?.name ?? "未知"} {exp.isSettlement ? "轉帳" : "付"}
                                     </span>
                                   </div>
 
@@ -1162,11 +1206,18 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
 
       {/* Invite / Self-Join Modal */}
       {showInviteModal && group && (
-        <div className="modal-backdrop" role="dialog" aria-modal="true">
-          <div className="modal-panel" style={{ maxWidth: 460 }}>
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowInviteModal(false);
+          }}
+        >
+          <div className="modal-panel" style={{ maxWidth: 440 }}>
             <div className="sheet-grabber" />
             <div className="modal-header">
-              <h2>邀請與加入「{group.name}」</h2>
+              <h2>邀請加入「{group.name}」</h2>
               <button
                 type="button"
                 className="btn btn-ghost btn-icon"
@@ -1178,7 +1229,7 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
             </div>
             <div className="modal-body">
               <div className="field">
-                <span className="label">分享邀請連結到 LINE</span>
+                <span className="label">邀請連結</span>
                 <div className="summary-box" style={{ padding: "10px 12px" }}>
                   {`${shareUrl}?invite=1`}
                 </div>
@@ -1189,62 +1240,113 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
                   onClick={async () => {
                     try {
                       await navigator.clipboard.writeText(`${shareUrl}?invite=1`);
-                      showToast("已複製邀請連結，傳到 LINE 即可加入！");
+                      showToast("已複製邀請連結");
                     } catch {
                       showToast(`邀請碼：#${group.shareCode}`);
                     }
                   }}
                 >
-                  複製邀請連結（代碼 #{group.shareCode}）
+                  複製連結（#{group.shareCode}）
                 </button>
               </div>
 
-              <form
-                className="field"
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  if (!joinDisplayName.trim()) return;
-                  setJoiningInvite(true);
-                  try {
-                    const res = await fetch(`/api/groups/${group.id}/join`, {
-                      method: "POST",
-                      headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({ name: joinDisplayName.trim() }),
-                    });
-                    const data = await res.json();
-                    if (!res.ok) {
-                      showToast(data.error || "加入失敗");
-                      return;
-                    }
-                    handlePayloadUpdated(data);
-                    setJoinDisplayName("");
-                    setShowInviteModal(false);
-                    showToast(`歡迎 ${data.joinedMember?.name ?? ""} 加入分帳群組！`);
-                  } finally {
-                    setJoiningInvite(false);
-                  }
-                }}
-              >
-                <label className="label" htmlFor="invite-join-name">
-                  你是受邀的朋友嗎？輸入暱稱立即加入此群組
-                </label>
-                <div style={{ display: "flex", gap: 8 }}>
-                  <input
-                    id="invite-join-name"
-                    className="input"
-                    placeholder="輸入你的顯示名稱"
-                    value={joinDisplayName}
-                    onChange={(e) => setJoinDisplayName(e.target.value)}
-                  />
+              {currentUser ? (
+                group.members.some(
+                  (m) =>
+                    m.userId === currentUser.id ||
+                    m.name.trim().toLowerCase() === currentUser.displayName.trim().toLowerCase()
+                ) ? (
+                  <div className="preview-strip" style={{ alignItems: "center", textAlign: "center" }}>
+                    你已在此群組中
+                  </div>
+                ) : (
                   <button
-                    type="submit"
+                    type="button"
                     className="btn btn-primary"
-                    disabled={joiningInvite || !joinDisplayName.trim()}
+                    disabled={joiningInvite}
+                    onClick={async () => {
+                      setJoiningInvite(true);
+                      try {
+                        const res = await fetch(`/api/groups/${group.id}/join`, {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ name: currentUser.displayName }),
+                        });
+                        const data = await res.json();
+                        if (!res.ok) {
+                          showToast(data.error || "加入失敗");
+                          return;
+                        }
+                        handlePayloadUpdated(data);
+                        setShowInviteModal(false);
+                        showToast(`已加入「${group.name}」`);
+                      } finally {
+                        setJoiningInvite(false);
+                      }
+                    }}
                   >
-                    {joiningInvite ? "加入中..." : "加入群組"}
+                    {joiningInvite ? "加入中..." : `以「${currentUser.displayName}」加入群組`}
                   </button>
+                )
+              ) : (
+                <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => {
+                      setPendingInviteJoin(true);
+                      setShowInviteModal(false);
+                      setShowAuthModal(true);
+                    }}
+                  >
+                    登入 / 註冊並加入群組
+                  </button>
+
+                  <form
+                    className="field"
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      if (!joinDisplayName.trim()) return;
+                      setJoiningInvite(true);
+                      try {
+                        const res = await fetch(`/api/groups/${group.id}/join`, {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ name: joinDisplayName.trim() }),
+                        });
+                        const data = await res.json();
+                        if (!res.ok) {
+                          showToast(data.error || "加入失敗");
+                          return;
+                        }
+                        handlePayloadUpdated(data);
+                        setJoinDisplayName("");
+                        setShowInviteModal(false);
+                        showToast(`已加入「${group.name}」`);
+                      } finally {
+                        setJoiningInvite(false);
+                      }
+                    }}
+                  >
+                    <div style={{ display: "flex", gap: 8 }}>
+                      <input
+                        id="invite-join-name"
+                        className="input"
+                        placeholder="或先填暱稱加入..."
+                        value={joinDisplayName}
+                        onChange={(e) => setJoinDisplayName(e.target.value)}
+                      />
+                      <button
+                        type="submit"
+                        className="btn btn-secondary"
+                        disabled={joiningInvite || !joinDisplayName.trim()}
+                      >
+                        {joiningInvite ? "..." : "加入"}
+                      </button>
+                    </div>
+                  </form>
                 </div>
-              </form>
+              )}
             </div>
           </div>
         </div>
@@ -1263,20 +1365,47 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
             setShowExpenseModal(false);
             setEditingExpense(null);
             handlePayloadUpdated(updatedPayload);
-            showToast(editingExpense ? "已更新支出帳目" : "已新增一筆支出！");
+            showToast(editingExpense ? "已更新帳目" : "已記一筆");
           }}
         />
       )}
 
-      {/* Auth Modal (Apple / Google / Email) */}
+      {/* Auth Modal */}
       {showAuthModal && (
         <AuthModal
-          onClose={() => setShowAuthModal(false)}
-          onAuthenticated={(user) => {
+          onClose={() => {
+            setShowAuthModal(false);
+            setPendingInviteJoin(false);
+          }}
+          onAuthenticated={async (user) => {
             setCurrentUser(user);
             if (user.themeHex) applyThemeColor(user.themeHex);
             setShowAuthModal(false);
-            showToast(`歡迎回來，${user.displayName}！`);
+
+            if (pendingInviteJoin && activeGroupId) {
+              setPendingInviteJoin(false);
+              try {
+                const res = await fetch(`/api/groups/${activeGroupId}/join`, {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ name: user.displayName }),
+                });
+                if (res.ok) {
+                  const data = await res.json();
+                  handlePayloadUpdated(data);
+                  showToast(`歡迎 ${user.displayName}，已加入群組！`);
+                  return;
+                }
+              } catch {
+                // Fall back to regular refresh below
+              }
+            }
+
+            await refreshGroupList();
+            if (activeGroupId) {
+              await loadGroup(activeGroupId, false);
+            }
+            showToast(`歡迎，${user.displayName}`);
           }}
         />
       )}

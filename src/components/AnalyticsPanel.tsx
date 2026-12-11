@@ -17,9 +17,8 @@ export function AnalyticsPanel({ group, analytics }: AnalyticsPanelProps) {
     return (
       <section className="surface">
         <div className="empty-state">
-          <BarChart3 size={36} />
-          <h3>尚無消費統計資料</h3>
-          <p>新增至少一筆一般支出後，這裡會自動呈現分類圓餅圖、個人代墊/消費對比與趨勢分析。</p>
+          <BarChart3 size={34} />
+          <h3>尚無統計資料</h3>
         </div>
       </section>
     );
@@ -52,11 +51,8 @@ export function AnalyticsPanel({ group, analytics }: AnalyticsPanelProps) {
       {/* Category Donut Chart */}
       <section className="surface">
         <div className="surface-header">
-          <div>
-            <h2 className="surface-title">消費分類佔比</h2>
-            <p className="surface-subtitle">滑鼠移至區塊或清單可檢視單一分類明細</p>
-          </div>
-          <span className="pill num">{analytics.byCategory.length} 種分類</span>
+          <h2 className="surface-title">分類佔比</h2>
+          <span className="pill num">{analytics.byCategory.length} 項</span>
         </div>
         <div className="surface-body">
           <div className="donut-layout">
@@ -122,7 +118,7 @@ export function AnalyticsPanel({ group, analytics }: AnalyticsPanelProps) {
                       />
                       {cat.label}
                       <span style={{ fontSize: 11.5, color: "var(--ink-muted)" }}>
-                        ({cat.count} 筆)
+                        ({cat.count})
                       </span>
                     </span>
                     <span className="num" style={{ fontWeight: 600 }}>
@@ -148,10 +144,7 @@ export function AnalyticsPanel({ group, analytics }: AnalyticsPanelProps) {
       {/* Member Paid vs Consumed */}
       <section className="surface">
         <div className="surface-header">
-          <div>
-            <h2 className="surface-title">個人代墊與實際消費比較</h2>
-            <p className="surface-subtitle">深綠為實際代墊付款，暖橘為應分攤消費</p>
-          </div>
+          <h2 className="surface-title">代墊 vs 消費</h2>
         </div>
         <div className="surface-body">
           <div className="member-comp-list">
@@ -204,12 +197,9 @@ export function AnalyticsPanel({ group, analytics }: AnalyticsPanelProps) {
       {/* Spending Timeline */}
       <section className="surface">
         <div className="surface-header">
-          <div>
-            <h2 className="surface-title">
-              {group.mode === "living" ? "月度消費趨勢" : "每日支出分佈"}
-            </h2>
-            <p className="surface-subtitle">依消費日期自動彙整（已換算為 {group.baseCurrency}）</p>
-          </div>
+          <h2 className="surface-title">
+            {group.mode === "living" ? "每月支出" : "每日支出"}
+          </h2>
         </div>
         <div className="surface-body">
           <div className="timeline-bars">
@@ -234,10 +224,7 @@ export function AnalyticsPanel({ group, analytics }: AnalyticsPanelProps) {
       {/* Multi-currency Breakdown */}
       <section className="surface">
         <div className="surface-header">
-          <div>
-            <h2 className="surface-title">各幣別消費統計</h2>
-            <p className="surface-subtitle">原幣總額與換算主幣別金額對照</p>
-          </div>
+          <h2 className="surface-title">幣別統計</h2>
         </div>
         <div className="surface-body">
           <div className="legend-list">

@@ -265,7 +265,7 @@ export function ExpenseModal({
       <div className="modal-panel">
         <div className="sheet-grabber" />
         <div className="modal-header">
-          <h2 id="expense-modal-title">{editingExpense ? "編輯支出帳目" : "新增一筆支出"}</h2>
+          <h2 id="expense-modal-title">{editingExpense ? "編輯支出" : "記一筆"}</h2>
           <button type="button" className="btn btn-ghost btn-icon" onClick={onClose} aria-label="關閉">
             <X size={18} />
           </button>
@@ -278,12 +278,12 @@ export function ExpenseModal({
             <div className="form-grid">
               <div className="field field-full">
                 <label className="label" htmlFor="exp-title">
-                  支出項目
+                  項目
                 </label>
                 <input
                   id="exp-title"
                   className="input"
-                  placeholder="例如：築地海鮮丼、高鐵車票、12 月電費"
+                  placeholder="晚餐、車票、電費..."
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   autoFocus
@@ -292,7 +292,7 @@ export function ExpenseModal({
 
               <div className="field">
                 <label className="label" htmlFor="exp-category">
-                  消費分類
+                  分類
                 </label>
                 <select
                   id="exp-category"
@@ -310,7 +310,7 @@ export function ExpenseModal({
 
               <div className="field">
                 <label className="label" htmlFor="exp-date">
-                  消費日期
+                  日期
                 </label>
                 <input
                   id="exp-date"
@@ -323,7 +323,7 @@ export function ExpenseModal({
 
               <div className="field">
                 <label className="label" htmlFor="exp-payer">
-                  誰先代墊付款？
+                  付款人
                 </label>
                 <select
                   id="exp-payer"
@@ -341,7 +341,7 @@ export function ExpenseModal({
 
               <div className="field">
                 <label className="label" htmlFor="exp-currency">
-                  記帳幣別
+                  幣別
                 </label>
                 <select
                   id="exp-currency"
@@ -360,7 +360,7 @@ export function ExpenseModal({
               {splitType !== "itemized" && (
                 <div className="field">
                   <label className="label" htmlFor="exp-amount">
-                    支出總金額（{currency}）
+                    金額（{currency}）
                   </label>
                   <input
                     id="exp-amount"
@@ -378,7 +378,7 @@ export function ExpenseModal({
               {currency !== group.baseCurrency && (
                 <div className="field">
                   <label className="label" htmlFor="exp-rate">
-                    換算匯率（1 {currency} = ? {group.baseCurrency}）
+                    匯率（1 {currency} → {group.baseCurrency}）
                   </label>
                   <input
                     id="exp-rate"
@@ -409,7 +409,6 @@ export function ExpenseModal({
                   </button>
                 ))}
               </div>
-              <span className="helper">{SPLIT_TYPE_LABELS[splitType].hint}</span>
             </div>
 
             {/* Mode-specific Split UI */}

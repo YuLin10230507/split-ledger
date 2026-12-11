@@ -157,9 +157,8 @@ export function AuthModal({ onClose, onAuthenticated }: AuthModalProps) {
             </button>
           </form>
 
-          <p className="helper" style={{ textAlign: "center", margin: "4px 0 0" }}>
-            登入後可自訂暱稱、上傳頭像並跨裝置同步主題色 ·{" "}
-            <Link href="/privacy" style={{ color: "var(--brand)" }}>
+          <p className="helper" style={{ textAlign: "center", margin: "2px 0 0" }}>
+            <Link href="/privacy" style={{ color: "var(--ink-muted)" }}>
               隱私權政策
             </Link>
           </p>

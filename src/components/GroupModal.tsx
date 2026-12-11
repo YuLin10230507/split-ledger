@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Link2, Search, UserPlus, X } from "lucide-react";
+import { Check, Search, UserPlus, X } from "lucide-react";
 import { CURRENCIES, GROUP_MODES } from "@/lib/constants";
 import type { Friend, GroupMode, SocialOverview, UserProfile } from "@/lib/types";
 
@@ -96,9 +96,22 @@ export function GroupModal({
       return;
     }
 
-    const finalNames = Array.from(
-      new Set([creatorName.trim() || "我", ...selectedFriends.map((f) => f.name)])
-    );
+    const creatorLabel = creatorName.trim() || "我";
+    const linkedMembers = [
+      {
+        name: creatorLabel,
+        userId: currentUser?.id ?? null,
+        avatarUrl: currentUser?.avatarUrl ?? null,
+        avatarColor: currentUser?.avatarColor,
+      },
+      ...selectedFriends.map((f) => ({
+        name: f.name,
+        userId: f.userId,
+        avatarUrl: f.avatarUrl,
+        avatarColor: f.avatarColor,
+      })),
+    ];
+    const finalNames = Array.from(new Set(linkedMembers.map((m) => m.name)));
 
     setSubmitting(true);
     try {
@@ -111,6 +124,7 @@ export function GroupModal({
           baseCurrency,
           description: description.trim(),
           memberNames: finalNames,
+          members: linkedMembers,
         }),
       });
       const data = await res.json();
@@ -132,7 +146,7 @@ export function GroupModal({
       <div className="modal-panel">
         <div className="sheet-grabber" />
         <div className="modal-header">
-          <h2 id="group-modal-title">建立新的分帳群組</h2>
+          <h2 id="group-modal-title">新增群組</h2>
           <button type="button" className="btn btn-ghost btn-icon" onClick={onClose} aria-label="關閉">
             <X size={18} />
           </button>
@@ -302,23 +316,22 @@ export function GroupModal({
               {!currentUser ? (
                 <div
                   className="preview-strip"
-                  style={{ textAlign: "center", padding: "16px 14px", color: "var(--ink-muted)", alignItems: "center" }}
+                  style={{ textAlign: "center", padding: "14px", color: "var(--ink-muted)", alignItems: "center" }}
                 >
-                  <span>登入後即可從你的個人好友名單一鍵勾選成員。</span>
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm"
                     onClick={onRequireAuth}
                   >
-                    登入帳號
+                    登入從好友名單選取
                   </button>
                 </div>
               ) : friends.length === 0 ? (
                 <div
                   className="preview-strip"
-                  style={{ textAlign: "center", padding: "18px 14px", color: "var(--ink-muted)" }}
+                  style={{ textAlign: "center", padding: "14px", color: "var(--ink-muted)" }}
                 >
-                  你的好友名單目前是空的，可點右上角「加新好友」，或先建立群組後用邀請連結找朋友加入。
+                  尚無好友，建立後可用邀請連結加入成員
                 </div>
               ) : (
                 <>
@@ -326,7 +339,7 @@ export function GroupModal({
                     <Search size={15} />
                     <input
                       className="input"
-                      placeholder="搜尋好友名稱或 @ID..."
+                      placeholder="搜尋好友..."
                       value={friendSearch}
                       onChange={(e) => setFriendSearch(e.target.value)}
                     />
@@ -401,11 +414,6 @@ export function GroupModal({
                   </div>
                 </>
               )}
-
-              <span className="helper" style={{ display: "flex", alignItems: "center", gap: 5, marginTop: 4 }}>
-                <Link2 size={13} />
-                也可不先選好友，建立後直接把邀請連結傳給朋友加入。
-              </span>
             </div>
           </div>
 
@@ -422,8 +430,8 @@ export function GroupModal({
               {submitting
                 ? "建立中..."
                 : selectedFriends.length > 0
-                  ? `建立並邀請 ${selectedFriends.length} 位好友`
-                  : "建立並取得邀請連結"}
+                  ? `建立並邀請 ${selectedFriends.length} 人`
+                  : "建立群組"}
             </button>
           </div>
         </form>

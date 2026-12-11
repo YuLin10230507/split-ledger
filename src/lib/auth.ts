@@ -100,6 +100,29 @@ export async function getCurrentUser(): Promise<UserProfile | null> {
   return rowToUser(row);
 }
 
+/**
+ * Links any unlinked group member rows (user_id IS NULL) whose name matches this user's displayName,
+ * so friends who added their name to a group before registering automatically stay connected.
+ */
+export function linkUnclaimedMembersForUser(user: {
+  id: string;
+  displayName: string;
+  avatarColor: string;
+  avatarUrl: string | null;
+}): number {
+  const db = getDb();
+  const normalized = user.displayName.trim().toLowerCase();
+  if (!normalized) return 0;
+  const result = db
+    .prepare(
+      `UPDATE members
+       SET user_id = ?, avatar_color = ?, avatar_url = COALESCE(avatar_url, ?)
+       WHERE user_id IS NULL AND LOWER(TRIM(name)) = ?`
+    )
+    .run(user.id, user.avatarColor, user.avatarUrl, normalized);
+  return Number(result.changes ?? 0);
+}
+
 export function registerWithEmail(input: {
   email: string;
   password: string;
@@ -144,7 +167,9 @@ export function registerWithEmail(input: {
   ).run(id, email, hashPassword(input.password), displayName, handle, color, DEFAULT_THEME_HEX, now, now);
 
   const row = db.prepare("SELECT * FROM users WHERE id = ?").get(id) as Record<string, unknown>;
-  return rowToUser(row);
+  const user = rowToUser(row);
+  linkUnclaimedMembersForUser(user);
+  return user;
 }
 
 export function loginWithEmail(input: { email: string; password: string }): UserProfile {
@@ -157,7 +182,9 @@ export function loginWithEmail(input: { email: string; password: string }): User
   if (!row || !verifyPassword(input.password, row.password_hash ? String(row.password_hash) : null)) {
     throw new Error("電子信箱或密碼不正確");
   }
-  return rowToUser(row);
+  const user = rowToUser(row);
+  linkUnclaimedMembersForUser(user);
+  return user;
 }
 
 export function upsertOAuthUser(input: {

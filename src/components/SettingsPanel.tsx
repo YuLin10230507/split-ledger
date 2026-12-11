@@ -264,13 +264,10 @@ export function SettingsPanel({
         {/* Theme Color Customizer */}
         <section className="surface">
           <div className="surface-header">
-            <div>
-              <h2 className="surface-title" style={{ display: "flex", alignItems: "center", gap: 7 }}>
-                <Palette size={17} />
-                主題色設定（低彩度莫蘭迪色系）
-              </h2>
-              <p className="surface-subtitle">選擇柔和耐看的預設色，或自訂專屬主題色</p>
-            </div>
+            <h2 className="surface-title" style={{ display: "flex", alignItems: "center", gap: 7 }}>
+              <Palette size={17} />
+              主題色
+            </h2>
           </div>
           <div className="surface-body">
             <div className="chip-grid" style={{ gap: 10 }}>
@@ -328,16 +325,13 @@ export function SettingsPanel({
         {/* Group Info */}
         <section className="surface">
           <div className="surface-header">
-            <div>
-              <h2 className="surface-title">群組基本設定</h2>
-              <p className="surface-subtitle">修改名稱、使用情境或主要結算幣別</p>
-            </div>
+            <h2 className="surface-title">群組設定</h2>
           </div>
           <form className="surface-body" onSubmit={handleSaveMeta}>
             <div className="form-grid">
               <div className="field field-full">
                 <label className="label" htmlFor="set-group-name">
-                  群組名稱
+                  名稱
                 </label>
                 <input
                   id="set-group-name"
@@ -349,7 +343,7 @@ export function SettingsPanel({
 
               <div className="field">
                 <label className="label" htmlFor="set-group-mode">
-                  使用情境
+                  情境
                 </label>
                 <select
                   id="set-group-mode"
@@ -367,7 +361,7 @@ export function SettingsPanel({
 
               <div className="field">
                 <label className="label" htmlFor="set-base-currency">
-                  主要結算幣別
+                  結算幣別
                 </label>
                 <select
                   id="set-base-currency"
@@ -385,7 +379,7 @@ export function SettingsPanel({
 
               <div className="field field-full">
                 <label className="label" htmlFor="set-group-desc">
-                  備註說明
+                  備註
                 </label>
                 <input
                   id="set-group-desc"
@@ -413,7 +407,7 @@ export function SettingsPanel({
                       className="btn btn-danger btn-sm"
                       onClick={handleDeleteGroup}
                     >
-                      確認永久刪除
+                      確認刪除
                     </button>
                     <button
                       type="button"
@@ -436,7 +430,7 @@ export function SettingsPanel({
               </div>
               <button type="submit" className="btn btn-primary" disabled={savingMeta}>
                 <Save size={14} />
-                {savingMeta ? "儲存中..." : "儲存變更"}
+                {savingMeta ? "儲存中..." : "儲存"}
               </button>
             </div>
           </form>
@@ -445,12 +439,8 @@ export function SettingsPanel({
         {/* Locked Multi-Currency Rates */}
         <section className="surface">
           <div className="surface-header">
-            <div>
-              <h2 className="surface-title">多幣別鎖定匯率表</h2>
-              <p className="surface-subtitle">
-                新增外幣支出時自動套用（基準幣別：{group.baseCurrency}）
-              </p>
-            </div>
+            <h2 className="surface-title">鎖定匯率</h2>
+            <span className="pill num">基準 {group.baseCurrency}</span>
           </div>
           <div className="surface-body">
             {group.rates.length > 0 && (
@@ -487,7 +477,7 @@ export function SettingsPanel({
             <form onSubmit={handleSaveRate} className="form-grid">
               <div className="field">
                 <label className="label" htmlFor="rate-currency">
-                  外幣代碼
+                  外幣
                 </label>
                 <select
                   id="rate-currency"
@@ -511,7 +501,7 @@ export function SettingsPanel({
               </div>
               <div className="field">
                 <label className="label" htmlFor="rate-value">
-                  換算匯率
+                  匯率
                 </label>
                 <input
                   id="rate-value"
@@ -532,11 +522,11 @@ export function SettingsPanel({
                   }
                 >
                   <RefreshCw size={13} />
-                  帶入參考匯率
+                  參考匯率
                 </button>
                 <button type="submit" className="btn btn-primary btn-sm" disabled={savingRate}>
                   <Plus size={14} />
-                  儲存匯率
+                  儲存
                 </button>
               </div>
             </form>
@@ -548,13 +538,10 @@ export function SettingsPanel({
       <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
         <section className="surface">
           <div className="surface-header">
-            <div>
-              <h2 className="surface-title" style={{ display: "flex", alignItems: "center", gap: 7 }}>
-                <Link2 size={17} />
-                邀請連結加入群組
-              </h2>
-              <p className="surface-subtitle">把連結貼到 LINE，朋友點開即可輸入暱稱加入</p>
-            </div>
+            <h2 className="surface-title" style={{ display: "flex", alignItems: "center", gap: 7 }}>
+              <Link2 size={17} />
+              邀請連結
+            </h2>
             <span className="pill num">#{group.shareCode}</span>
           </div>
           <div className="surface-body" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
@@ -568,24 +555,21 @@ export function SettingsPanel({
               onClick={async () => {
                 try {
                   await navigator.clipboard.writeText(inviteUrl);
-                  onToast("已複製群組邀請連結！");
+                  onToast("已複製邀請連結");
                 } catch {
-                  onToast(`邀請代碼：${group.shareCode}`);
+                  onToast(`邀請碼：${group.shareCode}`);
                 }
               }}
             >
               <Copy size={14} />
-              複製邀請連結
+              複製連結
             </button>
           </div>
         </section>
 
         <section className="surface">
           <div className="surface-header">
-            <div>
-              <h2 className="surface-title">群組成員（{group.members.length} 位）</h2>
-              <p className="surface-subtitle">目前在此分帳群組的參與者</p>
-            </div>
+            <h2 className="surface-title">群組成員（{group.members.length}）</h2>
           </div>
           <div className="surface-body">
             <form
@@ -594,7 +578,7 @@ export function SettingsPanel({
             >
               <input
                 className="input"
-                placeholder="直接輸入成員暱稱..."
+                placeholder="新增成員暱稱..."
                 value={newMemberName}
                 onChange={(e) => setNewMemberName(e.target.value)}
               />
@@ -651,12 +635,7 @@ export function SettingsPanel({
 
         <section className="surface">
           <div className="surface-header">
-            <div>
-              <h2 className="surface-title">我的好友名單</h2>
-              <p className="surface-subtitle">
-                每位帳號擁有獨立好友名單，可一鍵邀請進群組或點好友私訊
-              </p>
-            </div>
+            <h2 className="surface-title">我的好友</h2>
             {currentUser && (
               <button
                 type="button"
@@ -664,7 +643,7 @@ export function SettingsPanel({
                 onClick={() => onOpenChat()}
               >
                 <MessageCircle size={14} />
-                開啟私訊
+                私訊
                 {social.totalUnreadMessages + social.totalPendingRequests > 0 && (
                   <span className="chat-unread-badge num" style={{ marginLeft: 2 }}>
                     {social.totalUnreadMessages + social.totalPendingRequests}
@@ -675,12 +654,9 @@ export function SettingsPanel({
           </div>
           <div className="surface-body">
             {!currentUser ? (
-              <div className="empty-state" style={{ padding: "20px 10px" }}>
-                <p style={{ margin: "0 0 12px", fontSize: 13.5 }}>
-                  登入個人帳號後，即可管理你的專屬好友名單與私訊功能。
-                </p>
+              <div className="empty-state" style={{ padding: "18px 10px" }}>
                 <button type="button" className="btn btn-primary btn-sm" onClick={onRequireAuth}>
-                  登入 / 註冊帳號
+                  登入管理好友
                 </button>
               </div>
             ) : (
@@ -691,7 +667,7 @@ export function SettingsPanel({
                 >
                   <input
                     className="input"
-                    placeholder="輸入朋友的 @ID 或註冊信箱..."
+                    placeholder="輸入 @ID 或 Email..."
                     value={friendQuery}
                     onChange={(e) => setFriendQuery(e.target.value)}
                   />
@@ -764,8 +740,8 @@ export function SettingsPanel({
                 )}
 
                 {social.friends.length === 0 ? (
-                  <div className="helper" style={{ textAlign: "center", padding: "14px 8px" }}>
-                    目前還沒有好友，輸入朋友的 @ID 或註冊信箱送出好友邀請吧！
+                  <div className="helper" style={{ textAlign: "center", padding: "12px 8px" }}>
+                    尚無好友
                   </div>
                 ) : (
                   social.friends.map((f) => {

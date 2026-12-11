@@ -41,6 +41,20 @@ class RealtimeHub {
     }
   }
 
+  broadcastAllGroups(type: string): void {
+    const timestamp = new Date().toISOString();
+    for (const [groupId, listeners] of this.channels.entries()) {
+      const payload = { type, groupId, timestamp };
+      for (const listener of listeners) {
+        try {
+          listener(payload);
+        } catch {
+          // Ignore broken listener
+        }
+      }
+    }
+  }
+
   subscribeUser(userId: string, listener: UserListener): () => void {
     let set = this.userChannels.get(userId);
     if (!set) {

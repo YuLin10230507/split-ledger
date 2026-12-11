@@ -132,21 +132,15 @@ export function RecurringPanel({ group, onUpdated, onToast }: RecurringPanelProp
     <div className="two-col-grid">
       <section className="surface">
         <div className="surface-header">
-          <div>
-            <h2 className="surface-title">定期固定開銷模板</h2>
-            <p className="surface-subtitle">
-              適合室友房租、水電網路與情侶訂閱服務，一鍵產生本期分攤帳單
-            </p>
-          </div>
-          <span className="pill num">{group.recurringRules.length} 個模板</span>
+          <h2 className="surface-title">固定開銷</h2>
+          <span className="pill num">{group.recurringRules.length} 個</span>
         </div>
 
         <div className="surface-body">
           {group.recurringRules.length === 0 ? (
-            <div className="empty-state" style={{ padding: "32px 16px" }}>
-              <CalendarClock size={34} />
-              <h3>尚未建立固定開銷</h3>
-              <p>在右側新增每月房租、水電費或串流訂閱模板，之後每月點一下即可自動記帳。</p>
+            <div className="empty-state" style={{ padding: "30px 16px" }}>
+              <CalendarClock size={32} />
+              <h3>尚無固定開銷</h3>
             </div>
           ) : (
             <div className="recurring-list">
@@ -156,11 +150,12 @@ export function RecurringPanel({ group, onUpdated, onToast }: RecurringPanelProp
                     <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                       <strong>{rule.title}</strong>
                       <span className="pill pill-brand">{FREQUENCY_LABELS[rule.frequency]}</span>
-                      <span className="pill">{SPLIT_TYPE_LABELS[rule.splitType].label}</span>
+                      {rule.splitType !== "equal" && (
+                        <span className="pill">{SPLIT_TYPE_LABELS[rule.splitType].label}</span>
+                      )}
                     </div>
                     <div className="expense-sub num">
-                      代墊：{memberNameMap.get(rule.payerId) ?? "未知"} · 下期日：{rule.nextDueDate} ·{" "}
-                      {CATEGORIES[rule.category]?.label}
+                      {memberNameMap.get(rule.payerId) ?? "未知"} 付 · {rule.nextDueDate}
                     </div>
                   </div>
                   <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
@@ -174,7 +169,7 @@ export function RecurringPanel({ group, onUpdated, onToast }: RecurringPanelProp
                       onClick={() => handleTrigger(rule.id, rule.title)}
                     >
                       <Play size={13} />
-                      產生本期帳單
+                      立即記帳
                     </button>
                     <button
                       type="button"
@@ -195,10 +190,7 @@ export function RecurringPanel({ group, onUpdated, onToast }: RecurringPanelProp
 
       <section className="surface">
         <div className="surface-header">
-          <div>
-            <h2 className="surface-title">新增固定開銷模板</h2>
-            <p className="surface-subtitle">設定分攤方式與週期，隨時一鍵入帳</p>
-          </div>
+          <h2 className="surface-title">新增固定開銷</h2>
         </div>
         <form className="surface-body" onSubmit={handleCreateRule}>
           {error && (
@@ -209,12 +201,12 @@ export function RecurringPanel({ group, onUpdated, onToast }: RecurringPanelProp
           <div className="form-grid">
             <div className="field field-full">
               <label className="label" htmlFor="rec-title">
-                帳單名稱
+                名稱
               </label>
               <input
                 id="rec-title"
                 className="input"
-                placeholder="例如：每月房租、光世代網路、Netflix"
+                placeholder="房租、水電、Netflix..."
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
               />
@@ -222,7 +214,7 @@ export function RecurringPanel({ group, onUpdated, onToast }: RecurringPanelProp
 
             <div className="field">
               <label className="label" htmlFor="rec-amount">
-                固定金額
+                金額
               </label>
               <input
                 id="rec-amount"

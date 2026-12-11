@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { apiError, buildGroupPayload } from "@/lib/api-helpers";
+import { realtimeHub } from "@/lib/realtime";
 import { createGroup, listGroups } from "@/lib/repository";
 import type { GroupMode } from "@/lib/types";
 
@@ -28,7 +29,9 @@ export async function POST(request: Request) {
       memberNames: Array.isArray(body.memberNames)
         ? body.memberNames.map(String)
         : [],
+      members: Array.isArray(body.members) ? body.members : undefined,
     });
+    realtimeHub.broadcastAllGroups("group_created");
     const payload = buildGroupPayload(created.id);
     return NextResponse.json(payload, { status: 201 });
   } catch (err) {

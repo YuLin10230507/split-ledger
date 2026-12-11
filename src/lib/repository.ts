@@ -236,18 +236,51 @@ export function createGroup(input: {
   baseCurrency: string;
   description?: string;
   memberNames: string[];
+  members?: Array<{
+    name: string;
+    userId?: string | null;
+    avatarUrl?: string | null;
+    avatarColor?: string;
+  }>;
 }): GroupDetail {
   const db = getDb();
   const now = new Date().toISOString();
   const id = crypto.randomUUID();
   const shareCode = generateShareCode();
-  const cleanedNames = input.memberNames
-    .map((n) => n.trim())
-    .filter((n) => n.length > 0);
+
+  const normalizedMembers: Array<{
+    name: string;
+    userId: string | null;
+    avatarUrl: string | null;
+    avatarColor?: string;
+  }> = [];
+  const seenNames = new Set<string>();
+
+  if (Array.isArray(input.members) && input.members.length > 0) {
+    for (const m of input.members) {
+      const trimmed = String(m.name ?? "").trim();
+      if (!trimmed || seenNames.has(trimmed)) continue;
+      seenNames.add(trimmed);
+      normalizedMembers.push({
+        name: trimmed,
+        userId: m.userId ?? null,
+        avatarUrl: m.avatarUrl ?? null,
+        avatarColor: m.avatarColor,
+      });
+    }
+  } else {
+    for (const raw of input.memberNames) {
+      const trimmed = raw.trim();
+      if (!trimmed || seenNames.has(trimmed)) continue;
+      seenNames.add(trimmed);
+      normalizedMembers.push({ name: trimmed, userId: null, avatarUrl: null });
+    }
+  }
+
   if (!input.name.trim()) {
     throw new Error("請輸入群組名稱");
   }
-  if (cleanedNames.length === 0) {
+  if (normalizedMembers.length === 0) {
     throw new Error("請至少新增一位成員");
   }
 
@@ -267,16 +300,18 @@ export function createGroup(input: {
     );
 
     const insertMember = db.prepare(
-      `INSERT INTO members (id, group_id, name, avatar_color, created_at)
-       VALUES (?, ?, ?, ?, ?)`
+      `INSERT INTO members (id, group_id, user_id, name, avatar_color, avatar_url, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`
     );
 
-    cleanedNames.forEach((name, idx) => {
+    normalizedMembers.forEach((m, idx) => {
       insertMember.run(
         crypto.randomUUID(),
         id,
-        name,
-        AVATAR_PALETTE[idx % AVATAR_PALETTE.length],
+        m.userId,
+        m.name,
+        m.avatarColor || AVATAR_PALETTE[idx % AVATAR_PALETTE.length],
+        m.avatarUrl,
         new Date(Date.now() + idx).toISOString()
       );
     });
