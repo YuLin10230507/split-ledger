@@ -1,13 +1,34 @@
 import { NextResponse } from "next/server";
 import { apiError } from "@/lib/api-helpers";
-import { addFriend, deleteFriend, listFriends } from "@/lib/repository";
+import { getCurrentUser } from "@/lib/auth";
+import { realtimeHub } from "@/lib/realtime";
+import {
+  getSocialOverview,
+  removeFriendship,
+  respondToFriendRequest,
+  sendFriendRequest,
+} from "@/lib/social";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    return NextResponse.json({ friends: listFriends() });
+    const user = await getCurrentUser();
+    if (!user) {
+      return NextResponse.json({
+        authenticated: false,
+        friends: [],
+        incomingRequests: [],
+        outgoingRequests: [],
+        totalUnreadMessages: 0,
+        totalPendingRequests: 0,
+      });
+    }
+    return NextResponse.json({
+      authenticated: true,
+      ...getSocialOverview(user.id),
+    });
   } catch (err) {
     return apiError(err, 500);
   }
@@ -15,12 +36,68 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
+    const user = await getCurrentUser();
+    if (!user) {
+      return NextResponse.json({ error: "請先登入帳號才能新增好友" }, { status: 401 });
+    }
     const body = await request.json();
-    const friend = addFriend({
-      name: String(body.name ?? ""),
-      handle: body.handle ? String(body.handle) : undefined,
+    const query = String(body.query ?? body.handle ?? body.email ?? "").trim();
+    const result = sendFriendRequest(user.id, query);
+
+    if (result.status === "accepted") {
+      realtimeHub.broadcastUser(result.targetUserId, "friend_accepted", {
+        byUserId: user.id,
+        byName: user.displayName,
+      });
+      realtimeHub.broadcastUser(user.id, "friend_accepted", {
+        targetUserId: result.targetUserId,
+      });
+    } else {
+      realtimeHub.broadcastUser(result.targetUserId, "friend_request", {
+        fromUserId: user.id,
+        fromName: user.displayName,
+      });
+      realtimeHub.broadcastUser(user.id, "friend_updated");
+    }
+
+    return NextResponse.json(
+      {
+        authenticated: true,
+        result,
+        ...getSocialOverview(user.id),
+      },
+      { status: 201 }
+    );
+  } catch (err) {
+    return apiError(err, 400);
+  }
+}
+
+export async function PATCH(request: Request) {
+  try {
+    const user = await getCurrentUser();
+    if (!user) {
+      return NextResponse.json({ error: "請先登入帳號" }, { status: 401 });
+    }
+    const body = await request.json();
+    const friendshipId = String(body.friendshipId ?? "");
+    const action = body.action === "accept" ? "accept" : body.action === "decline" ? "decline" : null;
+    if (!friendshipId || !action) {
+      return NextResponse.json({ error: "缺少邀請資訊或操作類型" }, { status: 400 });
+    }
+
+    const res = respondToFriendRequest(user.id, friendshipId, action);
+    const eventType = res.status === "accepted" ? "friend_accepted" : "friend_updated";
+    realtimeHub.broadcastUser(res.otherUserId, eventType, {
+      byUserId: user.id,
+      byName: user.displayName,
     });
-    return NextResponse.json({ friend, friends: listFriends() }, { status: 201 });
+    realtimeHub.broadcastUser(user.id, eventType);
+
+    return NextResponse.json({
+      authenticated: true,
+      ...getSocialOverview(user.id),
+    });
   } catch (err) {
     return apiError(err, 400);
   }
@@ -28,11 +105,22 @@ export async function POST(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
+    const user = await getCurrentUser();
+    if (!user) {
+      return NextResponse.json({ error: "請先登入帳號" }, { status: 401 });
+    }
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id") ?? "";
     if (!id) return NextResponse.json({ error: "缺少好友 ID" }, { status: 400 });
-    deleteFriend(id);
-    return NextResponse.json({ friends: listFriends() });
+
+    const { otherUserId } = removeFriendship(user.id, id);
+    realtimeHub.broadcastUser(otherUserId, "friend_updated");
+    realtimeHub.broadcastUser(user.id, "friend_updated");
+
+    return NextResponse.json({
+      authenticated: true,
+      ...getSocialOverview(user.id),
+    });
   } catch (err) {
     return apiError(err, 400);
   }

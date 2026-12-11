@@ -1,7 +1,18 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, Copy, Link2, Palette, Plus, RefreshCw, Save, Trash2, UserPlus } from "lucide-react";
+import {
+  Check,
+  Copy,
+  Link2,
+  MessageCircle,
+  Palette,
+  Plus,
+  RefreshCw,
+  Save,
+  Trash2,
+  UserPlus,
+} from "lucide-react";
 import { CURRENCIES, getDefaultExchangeRate, GROUP_MODES } from "@/lib/constants";
 import {
   applyThemeColor,
@@ -9,11 +20,16 @@ import {
   loadSavedThemeColor,
   THEME_PRESETS,
 } from "@/lib/themes";
-import type { Friend, GroupDetail, GroupMode } from "@/lib/types";
+import type { Friend, GroupDetail, GroupMode, SocialOverview, UserProfile } from "@/lib/types";
 
 interface SettingsPanelProps {
   group: GroupDetail;
   shareUrl: string;
+  currentUser: UserProfile | null;
+  social: SocialOverview;
+  onSocialUpdated: (next: SocialOverview) => void;
+  onOpenChat: (friendUserId?: string | null) => void;
+  onRequireAuth: () => void;
   onUpdated: (payload: unknown) => void;
   onDeleted: () => void;
   onToast: (msg: string) => void;
@@ -22,6 +38,11 @@ interface SettingsPanelProps {
 export function SettingsPanel({
   group,
   shareUrl,
+  currentUser,
+  social,
+  onSocialUpdated,
+  onOpenChat,
+  onRequireAuth,
   onUpdated,
   onDeleted,
   onToast,
@@ -32,9 +53,10 @@ export function SettingsPanel({
   const [description, setDescription] = useState(group.description);
   const [savingMeta, setSavingMeta] = useState(false);
 
-  const [friends, setFriends] = useState<Friend[]>([]);
-  const [newFriendName, setNewFriendName] = useState("");
-  const [newFriendHandle, setNewFriendHandle] = useState("");
+  const [newMemberName, setNewMemberName] = useState("");
+  const [addingMember, setAddingMember] = useState(false);
+
+  const [friendQuery, setFriendQuery] = useState("");
   const [addingFriend, setAddingFriend] = useState(false);
 
   const [themeHex, setThemeHex] = useState<string>(DEFAULT_THEME_HEX);
@@ -57,12 +79,6 @@ export function SettingsPanel({
 
   useEffect(() => {
     setThemeHex(loadSavedThemeColor());
-    fetch("/api/friends", { cache: "no-store" })
-      .then((r) => r.json())
-      .then((d) => {
-        if (Array.isArray(d.friends)) setFriends(d.friends);
-      })
-      .catch(() => {});
   }, []);
 
   const handleSelectTheme = (hex: string) => {
@@ -92,11 +108,39 @@ export function SettingsPanel({
     }
   };
 
+  const handleDirectAddMember = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newMemberName.trim()) return;
+    setAddingMember(true);
+    try {
+      const res = await fetch(`/api/groups/${group.id}/members`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: newMemberName.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        onToast(data.error || "新增成員失敗");
+        return;
+      }
+      onUpdated(data);
+      setNewMemberName("");
+      onToast(`已新增成員 ${newMemberName.trim()}`);
+    } finally {
+      setAddingMember(false);
+    }
+  };
+
   const handleInviteFriendToGroup = async (friend: Friend) => {
     const res = await fetch(`/api/groups/${group.id}/members`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: friend.name }),
+      body: JSON.stringify({
+        name: friend.name,
+        userId: friend.userId,
+        avatarUrl: friend.avatarUrl,
+        avatarColor: friend.avatarColor,
+      }),
     });
     const data = await res.json();
     if (!res.ok) {
@@ -109,29 +153,56 @@ export function SettingsPanel({
 
   const handleAddFriend = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newFriendName.trim()) return;
+    if (!friendQuery.trim()) return;
     setAddingFriend(true);
     try {
       const res = await fetch("/api/friends", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: newFriendName.trim(),
-          handle: newFriendHandle.trim() || undefined,
-        }),
+        body: JSON.stringify({ query: friendQuery.trim() }),
       });
       const data = await res.json();
       if (!res.ok) {
-        onToast(data.error || "新增好友失敗");
+        onToast(data.error || "送出好友邀請失敗");
         return;
       }
-      setFriends(data.friends ?? []);
-      setNewFriendName("");
-      setNewFriendHandle("");
-      onToast("已加入好友通訊錄");
+      onSocialUpdated({
+        friends: data.friends ?? [],
+        incomingRequests: data.incomingRequests ?? [],
+        outgoingRequests: data.outgoingRequests ?? [],
+        totalUnreadMessages: data.totalUnreadMessages ?? 0,
+        totalPendingRequests: data.totalPendingRequests ?? 0,
+      });
+      setFriendQuery("");
+      if (data.result?.status === "accepted") {
+        onToast(`已與 ${data.result.targetName} 成為好友！`);
+      } else {
+        onToast(`已送出好友邀請給 ${data.result?.targetName ?? ""}`);
+      }
     } finally {
       setAddingFriend(false);
     }
+  };
+
+  const handleRespondRequest = async (friendshipId: string, action: "accept" | "decline") => {
+    const res = await fetch("/api/friends", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ friendshipId, action }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      onToast(data.error || "操作失敗");
+      return;
+    }
+    onSocialUpdated({
+      friends: data.friends ?? [],
+      incomingRequests: data.incomingRequests ?? [],
+      outgoingRequests: data.outgoingRequests ?? [],
+      totalUnreadMessages: data.totalUnreadMessages ?? 0,
+      totalPendingRequests: data.totalPendingRequests ?? 0,
+    });
+    onToast(action === "accept" ? "已接受好友邀請！" : "已婉拒好友邀請");
   };
 
   const handleRemoveMember = async (memberId: string, memberName: string) => {
@@ -517,6 +588,26 @@ export function SettingsPanel({
             </div>
           </div>
           <div className="surface-body">
+            <form
+              onSubmit={handleDirectAddMember}
+              style={{ display: "flex", gap: 8, marginBottom: 12 }}
+            >
+              <input
+                className="input"
+                placeholder="直接輸入成員暱稱..."
+                value={newMemberName}
+                onChange={(e) => setNewMemberName(e.target.value)}
+              />
+              <button
+                type="submit"
+                className="btn btn-secondary btn-sm"
+                disabled={addingMember || !newMemberName.trim()}
+              >
+                <Plus size={14} />
+                新增
+              </button>
+            </form>
+
             {group.members.map((m) => (
               <div
                 key={m.id}
@@ -529,8 +620,20 @@ export function SettingsPanel({
                 }}
               >
                 <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                  <span className="avatar" style={{ background: m.avatarColor }}>
-                    {m.name.slice(0, 1)}
+                  <span
+                    className="avatar"
+                    style={{ background: m.avatarColor, overflow: "hidden" }}
+                  >
+                    {m.avatarUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={m.avatarUrl}
+                        alt={m.name}
+                        style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                      />
+                    ) : (
+                      m.name.slice(0, 1)
+                    )}
                   </span>
                   <span style={{ fontWeight: 500 }}>{m.name}</span>
                 </div>
@@ -549,92 +652,228 @@ export function SettingsPanel({
         <section className="surface">
           <div className="surface-header">
             <div>
-              <h2 className="surface-title">好友名單（像 LINE 一鍵邀請）</h2>
-              <p className="surface-subtitle">加好友後即可隨時勾選或邀請加入任何分帳群組</p>
+              <h2 className="surface-title">我的好友名單</h2>
+              <p className="surface-subtitle">
+                每位帳號擁有獨立好友名單，可一鍵邀請進群組或點好友私訊
+              </p>
             </div>
+            {currentUser && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => onOpenChat()}
+              >
+                <MessageCircle size={14} />
+                開啟私訊
+                {social.totalUnreadMessages + social.totalPendingRequests > 0 && (
+                  <span className="chat-unread-badge num" style={{ marginLeft: 2 }}>
+                    {social.totalUnreadMessages + social.totalPendingRequests}
+                  </span>
+                )}
+              </button>
+            )}
           </div>
           <div className="surface-body">
-            <form onSubmit={handleAddFriend} className="form-grid" style={{ marginBottom: 14 }}>
-              <input
-                className="input"
-                placeholder="好友暱稱"
-                value={newFriendName}
-                onChange={(e) => setNewFriendName(e.target.value)}
-              />
-              <input
-                className="input"
-                placeholder="好友 ID（選填，如 @alex）"
-                value={newFriendHandle}
-                onChange={(e) => setNewFriendHandle(e.target.value)}
-              />
-              <div className="field-full" style={{ display: "flex", justifyContent: "flex-end" }}>
-                <button type="submit" className="btn btn-secondary btn-sm" disabled={addingFriend}>
-                  <UserPlus size={14} />
-                  加為好友
+            {!currentUser ? (
+              <div className="empty-state" style={{ padding: "20px 10px" }}>
+                <p style={{ margin: "0 0 12px", fontSize: 13.5 }}>
+                  登入個人帳號後，即可管理你的專屬好友名單與私訊功能。
+                </p>
+                <button type="button" className="btn btn-primary btn-sm" onClick={onRequireAuth}>
+                  登入 / 註冊帳號
                 </button>
               </div>
-            </form>
-
-            {friends.length === 0 ? (
-              <div className="helper" style={{ textAlign: "center", padding: "14px 8px" }}>
-                目前尚無好友，輸入暱稱加入好友後即可隨時邀請進分帳群組。
-              </div>
             ) : (
-              friends.map((f) => {
-                const inGroup = memberNamesSet.has(f.name);
-                return (
-                  <div
-                    key={f.id}
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      padding: "9px 0",
-                      borderBottom: "0.5px solid var(--border)",
-                    }}
+              <>
+                <form
+                  onSubmit={handleAddFriend}
+                  style={{ display: "flex", gap: 8, marginBottom: 14 }}
+                >
+                  <input
+                    className="input"
+                    placeholder="輸入朋友的 @ID 或註冊信箱..."
+                    value={friendQuery}
+                    onChange={(e) => setFriendQuery(e.target.value)}
+                  />
+                  <button
+                    type="submit"
+                    className="btn btn-secondary btn-sm"
+                    disabled={addingFriend || !friendQuery.trim()}
                   >
-                    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                      <span className="avatar" style={{ background: f.avatarColor }}>
-                        {f.name.slice(0, 1)}
-                      </span>
-                      <div>
-                        <div style={{ fontWeight: 500, fontSize: 14 }}>{f.name}</div>
-                        <div className="helper num">{f.handle}</div>
-                      </div>
+                    <UserPlus size={14} />
+                    加好友
+                  </button>
+                </form>
+
+                {social.incomingRequests.length > 0 && (
+                  <div
+                    className="preview-strip"
+                    style={{ marginBottom: 12, gap: 8 }}
+                  >
+                    <div style={{ fontSize: 12.5, fontWeight: 600, color: "var(--brand-ink)" }}>
+                      待確認的好友邀請（{social.incomingRequests.length}）
                     </div>
-                    <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                      {inGroup ? (
-                        <span className="pill">已在群組</span>
-                      ) : (
-                        <button
-                          type="button"
-                          className="btn btn-primary btn-sm"
-                          onClick={() => handleInviteFriendToGroup(f)}
-                        >
-                          邀請加入
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm"
-                        style={{ color: "var(--negative)" }}
-                        onClick={async () => {
-                          const res = await fetch(`/api/friends?id=${encodeURIComponent(f.id)}`, {
-                            method: "DELETE",
-                          });
-                          const data = await res.json();
-                          if (res.ok) {
-                            setFriends(data.friends ?? []);
-                            onToast(`已移除好友 ${f.name}`);
-                          }
+                    {social.incomingRequests.map((req) => (
+                      <div
+                        key={req.id}
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: 8,
                         }}
                       >
-                        移除
-                      </button>
-                    </div>
+                        <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+                          <span
+                            className="avatar avatar-sm"
+                            style={{ background: req.avatarColor, overflow: "hidden" }}
+                          >
+                            {req.avatarUrl ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={req.avatarUrl}
+                                alt={req.name}
+                                style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                              />
+                            ) : (
+                              req.name.slice(0, 1)
+                            )}
+                          </span>
+                          <span style={{ fontWeight: 500, fontSize: 13.5 }}>{req.name}</span>
+                          <span className="helper num">{req.handle}</span>
+                        </div>
+                        <div style={{ display: "flex", gap: 6 }}>
+                          <button
+                            type="button"
+                            className="btn btn-primary btn-sm"
+                            onClick={() => handleRespondRequest(req.id, "accept")}
+                          >
+                            接受
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            onClick={() => handleRespondRequest(req.id, "decline")}
+                          >
+                            婉拒
+                          </button>
+                        </div>
+                      </div>
+                    ))}
                   </div>
-                );
-              })
+                )}
+
+                {social.friends.length === 0 ? (
+                  <div className="helper" style={{ textAlign: "center", padding: "14px 8px" }}>
+                    目前還沒有好友，輸入朋友的 @ID 或註冊信箱送出好友邀請吧！
+                  </div>
+                ) : (
+                  social.friends.map((f) => {
+                    const inGroup =
+                      memberNamesSet.has(f.name) ||
+                      group.members.some((m) => m.userId && m.userId === f.userId);
+                    return (
+                      <div
+                        key={f.id}
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: 10,
+                          padding: "10px 0",
+                          borderBottom: "0.5px solid var(--border)",
+                        }}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => onOpenChat(f.userId)}
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: 10,
+                            background: "transparent",
+                            border: "none",
+                            padding: 0,
+                            textAlign: "left",
+                            minWidth: 0,
+                            flex: 1,
+                          }}
+                          title={`點擊私訊 ${f.name}`}
+                        >
+                          <span
+                            className="avatar"
+                            style={{ background: f.avatarColor, overflow: "hidden" }}
+                          >
+                            {f.avatarUrl ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={f.avatarUrl}
+                                alt={f.name}
+                                style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                              />
+                            ) : (
+                              f.name.slice(0, 1)
+                            )}
+                          </span>
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontWeight: 600, fontSize: 14, display: "flex", alignItems: "center", gap: 6 }}>
+                              <span>{f.name}</span>
+                              {f.unreadCount > 0 && (
+                                <span className="chat-unread-badge num">{f.unreadCount}</span>
+                              )}
+                            </div>
+                            <div className="helper num">{f.handle}</div>
+                          </div>
+                        </button>
+                        <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => onOpenChat(f.userId)}
+                          >
+                            <MessageCircle size={13} />
+                            私訊
+                          </button>
+                          {inGroup ? (
+                            <span className="pill">已在群組</span>
+                          ) : (
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-sm"
+                              onClick={() => handleInviteFriendToGroup(f)}
+                            >
+                              邀請加入
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            style={{ color: "var(--negative)" }}
+                            onClick={async () => {
+                              const res = await fetch(`/api/friends?id=${encodeURIComponent(f.id)}`, {
+                                method: "DELETE",
+                              });
+                              const data = await res.json();
+                              if (res.ok) {
+                                onSocialUpdated({
+                                  friends: data.friends ?? [],
+                                  incomingRequests: data.incomingRequests ?? [],
+                                  outgoingRequests: data.outgoingRequests ?? [],
+                                  totalUnreadMessages: data.totalUnreadMessages ?? 0,
+                                  totalPendingRequests: data.totalPendingRequests ?? 0,
+                                });
+                                onToast(`已移除好友 ${f.name}`);
+                              }
+                            }}
+                          >
+                            移除
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </>
             )}
           </div>
         </section>

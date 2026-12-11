@@ -15,7 +15,11 @@ export async function POST(request: Request, context: RouteContext) {
     if (!existing) return NextResponse.json({ error: "找不到此群組" }, { status: 404 });
 
     const body = await request.json();
-    addMember(existing.id, String(body.name ?? ""));
+    addMember(existing.id, String(body.name ?? ""), {
+      userId: body.userId ? String(body.userId) : undefined,
+      avatarUrl: typeof body.avatarUrl === "string" ? body.avatarUrl : undefined,
+      avatarColor: body.avatarColor ? String(body.avatarColor) : undefined,
+    });
     realtimeHub.broadcast(existing.id, "member_added");
     return NextResponse.json(buildGroupPayload(existing.id), { status: 201 });
   } catch (err) {

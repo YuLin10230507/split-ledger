@@ -7,7 +7,6 @@ import type {
   ExpenseCategory,
   ExpenseItem,
   ExpenseSplit,
-  Friend,
   GroupDetail,
   GroupMode,
   GroupRate,
@@ -102,8 +101,10 @@ export function getGroupDetailByIdOrCode(idOrCode: string): GroupDetail | null {
   const members: Member[] = memberRows.map((m) => ({
     id: String(m.id),
     groupId: String(m.group_id),
+    userId: m.user_id ? String(m.user_id) : null,
     name: String(m.name),
     avatarColor: String(m.avatar_color),
+    avatarUrl: m.avatar_url ? String(m.avatar_url) : null,
     createdAt: String(m.created_at),
   }));
 
@@ -312,7 +313,11 @@ export function deleteGroup(groupId: string): void {
   db.prepare("DELETE FROM groups WHERE id = ?").run(groupId);
 }
 
-export function addMember(groupId: string, name: string): Member {
+export function addMember(
+  groupId: string,
+  name: string,
+  options?: { userId?: string | null; avatarUrl?: string | null; avatarColor?: string }
+): Member {
   const db = getDb();
   const trimmed = name.trim();
   if (!trimmed) throw new Error("成員名稱不可為空");
@@ -321,16 +326,18 @@ export function addMember(groupId: string, name: string): Member {
     .get(groupId) as { c: number };
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
-  const color = AVATAR_PALETTE[countRow.c % AVATAR_PALETTE.length];
+  const color = options?.avatarColor || AVATAR_PALETTE[countRow.c % AVATAR_PALETTE.length];
+  const userId = options?.userId ?? null;
+  const avatarUrl = options?.avatarUrl ?? null;
 
   runInTransaction(db, () => {
     db.prepare(
-      "INSERT INTO members (id, group_id, name, avatar_color, created_at) VALUES (?, ?, ?, ?, ?)"
-    ).run(id, groupId, trimmed, color, now);
+      "INSERT INTO members (id, group_id, user_id, name, avatar_color, avatar_url, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
+    ).run(id, groupId, userId, trimmed, color, avatarUrl, now);
     db.prepare("UPDATE groups SET updated_at = ? WHERE id = ?").run(now, groupId);
   });
 
-  return { id, groupId, name: trimmed, avatarColor: color, createdAt: now };
+  return { id, groupId, userId, name: trimmed, avatarColor: color, avatarUrl, createdAt: now };
 }
 
 export function removeMember(groupId: string, memberId: string): void {
@@ -714,76 +721,32 @@ export function deleteRecurringRule(groupId: string, ruleId: string): void {
   });
 }
 
-export function listFriends(): Friend[] {
-  const db = getDb();
-  const rows = db
-    .prepare("SELECT * FROM friends ORDER BY created_at DESC, name ASC")
-    .all() as Array<Record<string, unknown>>;
-  return rows.map((r) => ({
-    id: String(r.id),
-    handle: String(r.handle),
-    name: String(r.name),
-    avatarColor: String(r.avatar_color),
-    createdAt: String(r.created_at),
-  }));
-}
-
-export function addFriend(input: { name: string; handle?: string }): Friend {
-  const db = getDb();
-  const name = input.name.trim();
-  if (!name) throw new Error("請輸入好友暱稱");
-  const rawHandle = (input.handle ?? "").trim();
-  const handle = rawHandle
-    ? rawHandle.startsWith("@")
-      ? rawHandle
-      : `@${rawHandle}`
-    : `@friend_${crypto.randomBytes(3).toString("hex")}`;
-
-  const existing = db
-    .prepare("SELECT * FROM friends WHERE LOWER(handle) = LOWER(?)")
-    .get(handle) as Record<string, unknown> | undefined;
-  if (existing) {
-    throw new Error(`好友帳號 ${handle} 已在你的好友名單中`);
-  }
-
-  const countRow = db.prepare("SELECT COUNT(*) as c FROM friends").get() as { c: number };
-  const id = crypto.randomUUID();
-  const color = AVATAR_PALETTE[countRow.c % AVATAR_PALETTE.length];
-  const now = new Date().toISOString();
-  db.prepare(
-    "INSERT INTO friends (id, handle, name, avatar_color, created_at) VALUES (?, ?, ?, ?, ?)"
-  ).run(id, handle, name, color, now);
-
-  return { id, handle, name, avatarColor: color, createdAt: now };
-}
-
-export function deleteFriend(friendId: string): void {
-  const db = getDb();
-  db.prepare("DELETE FROM friends WHERE id = ?").run(friendId);
-}
-
 export function joinGroupByInvite(
   idOrCode: string,
-  input: { name: string; handle?: string }
+  input: {
+    name: string;
+    handle?: string;
+    userId?: string | null;
+    avatarUrl?: string | null;
+    avatarColor?: string;
+  }
 ): { group: GroupDetail; member: Member } {
   const group = getGroupDetailByIdOrCode(idOrCode);
   if (!group) throw new Error("找不到此邀請群組或邀請碼無效");
   const name = input.name.trim();
   if (!name) throw new Error("請輸入你的顯示名稱");
 
-  // If a member with the exact same name already exists, reuse it instead of duplicating
-  const existing = group.members.find((m) => m.name === name);
-  const member = existing ?? addMember(group.id, name);
-
-  // Also save into friend directory if not present
-  try {
-    const friends = listFriends();
-    if (!friends.some((f) => f.name === name)) {
-      addFriend({ name, handle: input.handle });
-    }
-  } catch {
-    // Ignore duplicate handle conflicts
-  }
+  // If a member with the same userId or exact same name already exists, reuse it instead of duplicating
+  const existing = group.members.find(
+    (m) => (input.userId && m.userId === input.userId) || m.name === name
+  );
+  const member =
+    existing ??
+    addMember(group.id, name, {
+      userId: input.userId,
+      avatarUrl: input.avatarUrl,
+      avatarColor: input.avatarColor,
+    });
 
   return { group: getGroupDetailByIdOrCode(group.id)!, member };
 }

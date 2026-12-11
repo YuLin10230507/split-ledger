@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeftRight,
   BarChart3,
@@ -9,6 +9,7 @@ import {
   Check,
   ChevronDown,
   Edit3,
+  MessageCircle,
   Plus,
   Receipt,
   Search,
@@ -27,17 +28,27 @@ import type {
   GroupSummary,
   MemberBalance,
   SettlementTransfer,
+  SocialOverview,
   UserProfile,
 } from "@/lib/types";
 import { AnalyticsPanel } from "./AnalyticsPanel";
 import { AuthModal } from "./AuthModal";
 import { ExpenseModal } from "./ExpenseModal";
+import { FriendsChatModal } from "./FriendsChatModal";
 import { GroupModal } from "./GroupModal";
 import { ProfileModal } from "./ProfileModal";
 import { RecurringPanel } from "./RecurringPanel";
 import { SettingsPanel } from "./SettingsPanel";
 import { applyThemeColor, loadSavedThemeColor } from "@/lib/themes";
 import { SettlementPanel } from "./SettlementPanel";
+
+const EMPTY_SOCIAL: SocialOverview = {
+  friends: [],
+  incomingRequests: [],
+  outgoingRequests: [],
+  totalUnreadMessages: 0,
+  totalPendingRequests: 0,
+};
 
 export interface GroupPayload {
   group: GroupDetail;
@@ -61,6 +72,12 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
 
   // Modals & inline confirmation
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
+  const [social, setSocial] = useState<SocialOverview>(EMPTY_SOCIAL);
+  const [showFriendsModal, setShowFriendsModal] = useState(false);
+  const [chatTargetUserId, setChatTargetUserId] = useState<string | null>(null);
+  const [socialRealtimeTick, setSocialRealtimeTick] = useState(0);
+  const showFriendsModalRef = useRef(false);
+
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [showGroupModal, setShowGroupModal] = useState(false);
@@ -89,6 +106,37 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
   }, []);
 
   useEffect(() => {
+    showFriendsModalRef.current = showFriendsModal;
+  }, [showFriendsModal]);
+
+  const refreshSocial = useCallback(async () => {
+    try {
+      const res = await fetch("/api/friends", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (!data.authenticated) {
+        setSocial(EMPTY_SOCIAL);
+        return;
+      }
+      setSocial({
+        friends: data.friends ?? [],
+        incomingRequests: data.incomingRequests ?? [],
+        outgoingRequests: data.outgoingRequests ?? [],
+        totalUnreadMessages: data.totalUnreadMessages ?? 0,
+        totalPendingRequests: data.totalPendingRequests ?? 0,
+      });
+    } catch {
+      // Ignore transient network errors
+    }
+  }, []);
+
+  const openFriendsChat = useCallback((friendUserId?: string | null) => {
+    setChatTargetUserId(friendUserId ?? null);
+    setShowFriendsModal(true);
+    setSidebarOpen(false);
+  }, []);
+
+  useEffect(() => {
     applyThemeColor(loadSavedThemeColor());
     fetch("/api/auth/me", { cache: "no-store" })
       .then((r) => r.json())
@@ -111,6 +159,59 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
       }
     }
   }, []);
+
+  // Load personal friends & subscribe to real-time social SSE whenever logged in
+  useEffect(() => {
+    if (!currentUser) {
+      return;
+    }
+    let cancelled = false;
+    fetch("/api/friends", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled || !data) return;
+        if (!data.authenticated) {
+          setSocial(EMPTY_SOCIAL);
+          return;
+        }
+        setSocial({
+          friends: data.friends ?? [],
+          incomingRequests: data.incomingRequests ?? [],
+          outgoingRequests: data.outgoingRequests ?? [],
+          totalUnreadMessages: data.totalUnreadMessages ?? 0,
+          totalPendingRequests: data.totalPendingRequests ?? 0,
+        });
+      })
+      .catch(() => {});
+
+    const source = new EventSource("/api/social/events");
+    source.addEventListener("social", (event) => {
+      refreshSocial();
+      setSocialRealtimeTick((t) => t + 1);
+      if (!showFriendsModalRef.current) {
+        try {
+          const parsed = JSON.parse((event as MessageEvent).data);
+          if (parsed.type === "dm_received" && parsed.meta?.fromName) {
+            showToast(`收到來自 ${parsed.meta.fromName} 的新私訊`);
+          } else if (parsed.type === "friend_request" && parsed.meta?.fromName) {
+            showToast(`${parsed.meta.fromName} 向你送出了好友邀請`);
+          } else if (parsed.type === "friend_accepted" && parsed.meta?.byName) {
+            showToast(`${parsed.meta.byName} 已接受你的好友邀請！`);
+          }
+        } catch {
+          // Ignore parse errors
+        }
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      source.close();
+    };
+  }, [currentUser, refreshSocial, showToast]);
+
+  const activeSocial = currentUser ? social : EMPTY_SOCIAL;
+  const socialBadgeCount = activeSocial.totalUnreadMessages + activeSocial.totalPendingRequests;
 
   useEffect(() => {
     if (!toast) return;
@@ -294,6 +395,20 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
           <button
             type="button"
             className="ios-circle-btn"
+            onClick={() => openFriendsChat()}
+            aria-label="好友與私訊"
+            style={{ position: "relative" }}
+          >
+            <MessageCircle size={17} />
+            {socialBadgeCount > 0 && (
+              <span className="ios-circle-badge num">
+                {socialBadgeCount > 99 ? "99+" : socialBadgeCount}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            className="ios-circle-btn"
             onClick={() => (currentUser ? setShowProfileModal(true) : setShowAuthModal(true))}
             aria-label={currentUser ? "個人檔案" : "登入帳號"}
             style={{ overflow: "hidden", padding: 0 }}
@@ -365,7 +480,7 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
             style={{
               background: "var(--bg-surface)",
               border: "0.5px solid var(--border)",
-              marginBottom: 12,
+              marginBottom: 8,
               flexDirection: "row",
               alignItems: "center",
               gap: 10,
@@ -397,6 +512,47 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
                 {currentUser ? currentUser.handle : "登入同步個人頭像與設定"}
               </div>
             </div>
+          </button>
+
+          {/* Friends & Direct Messages Entry */}
+          <button
+            id="open-friends-chat-btn"
+            type="button"
+            className="group-item"
+            style={{
+              background: "var(--bg-surface)",
+              border: "0.5px solid var(--border)",
+              marginBottom: 12,
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 10,
+            }}
+            onClick={() => openFriendsChat()}
+          >
+            <span
+              className="avatar"
+              style={{
+                background: "var(--brand-soft)",
+                color: "var(--brand)",
+              }}
+            >
+              <MessageCircle size={15} />
+            </span>
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <div className="group-item-name">好友與私訊</div>
+              <div style={{ fontSize: 12, color: "var(--ink-muted)" }}>
+                {currentUser
+                  ? activeSocial.friends.length > 0
+                    ? `${activeSocial.friends.length} 位好友 · 點擊私訊`
+                    : "透過 @ID 或信箱加好友"
+                  : "登入管理專屬好友與私訊"}
+              </div>
+            </div>
+            {socialBadgeCount > 0 && (
+              <span className="chat-unread-badge num">
+                {socialBadgeCount > 99 ? "99+" : socialBadgeCount}
+              </span>
+            )}
           </button>
 
           <div className="sidebar-actions">
@@ -887,6 +1043,11 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
                 <SettingsPanel
                   group={group}
                   shareUrl={shareUrl}
+                  currentUser={currentUser}
+                  social={activeSocial}
+                  onSocialUpdated={setSocial}
+                  onOpenChat={openFriendsChat}
+                  onRequireAuth={() => setShowAuthModal(true)}
                   onUpdated={handlePayloadUpdated}
                   onDeleted={async () => {
                     const res = await fetch("/api/groups", { cache: "no-store" });
@@ -960,6 +1121,13 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
       {/* Create Group Modal */}
       {showGroupModal && (
         <GroupModal
+          currentUser={currentUser}
+          friends={activeSocial.friends}
+          onSocialUpdated={setSocial}
+          onRequireAuth={() => {
+            setShowGroupModal(false);
+            setShowAuthModal(true);
+          }}
           onClose={() => setShowGroupModal(false)}
           onCreated={async (newGroupId, openInvite) => {
             setShowGroupModal(false);
@@ -971,6 +1139,24 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
             }
             showToast("已建立新的分帳群組！");
           }}
+        />
+      )}
+
+      {/* Friends & Direct Message Chat Modal */}
+      {showFriendsModal && (
+        <FriendsChatModal
+          currentUser={currentUser}
+          social={activeSocial}
+          initialFriendUserId={chatTargetUserId}
+          realtimeTick={socialRealtimeTick}
+          onSocialUpdated={setSocial}
+          onRefreshSocial={refreshSocial}
+          onRequireAuth={() => setShowAuthModal(true)}
+          onClose={() => {
+            setShowFriendsModal(false);
+            setChatTargetUserId(null);
+          }}
+          onToast={showToast}
         />
       )}
 
@@ -1107,6 +1293,7 @@ export function SplitLedgerApp({ initialGroups, initialPayload }: SplitLedgerApp
           }}
           onLoggedOut={() => {
             setCurrentUser(null);
+            setSocial(EMPTY_SOCIAL);
             setShowProfileModal(false);
           }}
           onToast={showToast}

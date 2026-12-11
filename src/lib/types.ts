@@ -40,12 +40,45 @@ export interface UserProfile {
   createdAt: string;
 }
 
+export interface DirectMessage {
+  id: string;
+  senderId: string;
+  recipientId: string;
+  body: string;
+  readAt: string | null;
+  createdAt: string;
+}
+
 export interface Friend {
   id: string;
+  userId: string;
   handle: string;
   name: string;
+  avatarUrl: string | null;
+  avatarColor: string;
+  paymentNote: string;
+  createdAt: string;
+  lastMessage: DirectMessage | null;
+  unreadCount: number;
+}
+
+export interface FriendRequest {
+  id: string;
+  direction: "incoming" | "outgoing";
+  userId: string;
+  handle: string;
+  name: string;
+  avatarUrl: string | null;
   avatarColor: string;
   createdAt: string;
+}
+
+export interface SocialOverview {
+  friends: Friend[];
+  incomingRequests: FriendRequest[];
+  outgoingRequests: FriendRequest[];
+  totalUnreadMessages: number;
+  totalPendingRequests: number;
 }
 
 export interface GroupRate {

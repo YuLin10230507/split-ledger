@@ -1,0 +1,163 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { deleteUserAccount, registerWithEmail, updateUserProfile } from "./auth";
+import {
+  areUsersFriends,
+  getSocialOverview,
+  listDirectMessages,
+  markConversationRead,
+  removeFriendship,
+  respondToFriendRequest,
+  sendDirectMessage,
+  sendFriendRequest,
+} from "./social";
+
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "split-ledger-social-test-"));
+const testDbPath = path.join(tmpDir, "test.db");
+
+beforeAll(() => {
+  process.env.DATABASE_PATH = testDbPath;
+  const g = globalThis as unknown as { __splitLedgerDb?: { close?: () => void } };
+  if (g.__splitLedgerDb?.close) {
+    g.__splitLedgerDb.close();
+  }
+  delete g.__splitLedgerDb;
+});
+
+afterAll(() => {
+  const g = globalThis as unknown as { __splitLedgerDb?: { close?: () => void } };
+  if (g.__splitLedgerDb?.close) {
+    g.__splitLedgerDb.close();
+  }
+  delete g.__splitLedgerDb;
+  fs.rmSync(tmpDir, { recursive: true, force: true });
+});
+
+describe("per-user friendships and direct messaging", () => {
+  it("isolates each user's friends list and supports request/accept/DM/read receipts", () => {
+    const alice = registerWithEmail({
+      email: "alice@example.com",
+      password: "password123",
+      displayName: "Alice",
+      handle: "@alice",
+    });
+    const bob = registerWithEmail({
+      email: "bob@example.com",
+      password: "password123",
+      displayName: "Bob",
+      handle: "@bob",
+    });
+    const charlie = registerWithEmail({
+      email: "charlie@example.com",
+      password: "password123",
+      displayName: "Charlie",
+      handle: "@charlie",
+    });
+
+    // Cannot add self
+    expect(() => sendFriendRequest(alice.id, "@alice")).toThrow(/自己/);
+    // Unknown account fails cleanly
+    expect(() => sendFriendRequest(alice.id, "@nobody")).toThrow(/找不到/);
+
+    // Alice sends request to Bob by handle (without @ prefix also works)
+    const req1 = sendFriendRequest(alice.id, "bob");
+    expect(req1.status).toBe("pending");
+    expect(req1.targetUserId).toBe(bob.id);
+
+    // Duplicate outgoing request rejected
+    expect(() => sendFriendRequest(alice.id, "@bob")).toThrow(/已送出/);
+
+    // Verify per-user isolation:
+    // Alice sees outgoing request to Bob, 0 friends
+    const aliceView1 = getSocialOverview(alice.id);
+    expect(aliceView1.friends).toHaveLength(0);
+    expect(aliceView1.outgoingRequests).toHaveLength(1);
+    expect(aliceView1.incomingRequests).toHaveLength(0);
+
+    // Bob sees incoming request from Alice, 0 friends
+    const bobView1 = getSocialOverview(bob.id);
+    expect(bobView1.friends).toHaveLength(0);
+    expect(bobView1.incomingRequests).toHaveLength(1);
+    expect(bobView1.incomingRequests[0].userId).toBe(alice.id);
+
+    // Charlie sees NOTHING of Alice or Bob
+    const charlieView1 = getSocialOverview(charlie.id);
+    expect(charlieView1.friends).toHaveLength(0);
+    expect(charlieView1.incomingRequests).toHaveLength(0);
+    expect(charlieView1.outgoingRequests).toHaveLength(0);
+
+    // Non-friends cannot DM each other
+    expect(() => sendDirectMessage(alice.id, bob.id, "Hi!")).toThrow(/成為好友/);
+
+    // Bob accepts Alice's request
+    const accepted = respondToFriendRequest(bob.id, req1.friendshipId, "accept");
+    expect(accepted.status).toBe("accepted");
+    expect(areUsersFriends(alice.id, bob.id)).toBe(true);
+    expect(areUsersFriends(alice.id, charlie.id)).toBe(false);
+
+    // Alice only sees Bob; Bob only sees Alice; Charlie still sees nobody!
+    expect(getSocialOverview(alice.id).friends.map((f) => f.userId)).toEqual([bob.id]);
+    expect(getSocialOverview(bob.id).friends.map((f) => f.userId)).toEqual([alice.id]);
+    expect(getSocialOverview(charlie.id).friends).toHaveLength(0);
+
+    // Mutual request auto-accept: Charlie requests Bob by email, then Bob requests Charlie
+    const req2 = sendFriendRequest(charlie.id, "bob@example.com");
+    expect(req2.status).toBe("pending");
+    const autoAccept = sendFriendRequest(bob.id, "@charlie");
+    expect(autoAccept.status).toBe("accepted");
+
+    // Now Bob has [Alice, Charlie], Alice only has [Bob], Charlie only has [Bob]
+    expect(getSocialOverview(bob.id).friends.map((f) => f.userId).sort()).toEqual(
+      [alice.id, charlie.id].sort()
+    );
+    expect(getSocialOverview(alice.id).friends.map((f) => f.userId)).toEqual([bob.id]);
+    expect(getSocialOverview(charlie.id).friends.map((f) => f.userId)).toEqual([bob.id]);
+
+    // Live profile sync: Bob updates nickname & payment info -> Alice sees updated values immediately
+    updateUserProfile(bob.id, {
+      displayName: "阿寶",
+      paymentNote: "玉山 (808) 1234-5678",
+    });
+    const aliceSeesBob = getSocialOverview(alice.id).friends[0];
+    expect(aliceSeesBob.name).toBe("阿寶");
+    expect(aliceSeesBob.paymentNote).toBe("玉山 (808) 1234-5678");
+
+    // Direct messaging & unread count & read receipts
+    const msg1 = sendDirectMessage(alice.id, bob.id, "今晚聚餐多少錢？");
+    expect(msg1.readAt).toBeNull();
+
+    const bobOverviewUnread = getSocialOverview(bob.id);
+    expect(bobOverviewUnread.totalUnreadMessages).toBe(1);
+    const aliceInBobList = bobOverviewUnread.friends.find((f) => f.userId === alice.id);
+    expect(aliceInBobList?.unreadCount).toBe(1);
+    expect(aliceInBobList?.lastMessage?.body).toBe("今晚聚餐多少錢？");
+
+    // Bob reads conversation
+    const marked = markConversationRead(bob.id, alice.id);
+    expect(marked).toBe(1);
+    expect(getSocialOverview(bob.id).totalUnreadMessages).toBe(0);
+
+    // Alice sees readAt populated
+    const thread = listDirectMessages(alice.id, bob.id);
+    expect(thread).toHaveLength(1);
+    expect(thread[0].readAt).not.toBeNull();
+
+    // Charlie sends a newer message to Bob -> Charlie floats to top of Bob's chat list
+    sendDirectMessage(charlie.id, bob.id, "我剛剛轉帳給你囉！");
+    const bobSorted = getSocialOverview(bob.id);
+    expect(bobSorted.friends[0].userId).toBe(charlie.id);
+    expect(bobSorted.friends[0].unreadCount).toBe(1);
+
+    // Unfriend removes friendship for both sides
+    removeFriendship(alice.id, bob.id);
+    expect(areUsersFriends(alice.id, bob.id)).toBe(false);
+    expect(getSocialOverview(alice.id).friends).toHaveLength(0);
+    expect(getSocialOverview(bob.id).friends.map((f) => f.userId)).toEqual([charlie.id]);
+
+    // Deleting a user cascades cleanly without foreign key errors
+    deleteUserAccount(charlie.id);
+    expect(getSocialOverview(bob.id).friends).toHaveLength(0);
+  });
+});

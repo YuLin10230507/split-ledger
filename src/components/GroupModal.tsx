@@ -1,42 +1,43 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Check, Link2, Search, UserPlus, X } from "lucide-react";
 import { CURRENCIES, GROUP_MODES } from "@/lib/constants";
-import type { Friend, GroupMode } from "@/lib/types";
+import type { Friend, GroupMode, SocialOverview, UserProfile } from "@/lib/types";
 
 interface GroupModalProps {
+  currentUser: UserProfile | null;
+  friends: Friend[];
+  onSocialUpdated: (next: SocialOverview) => void;
+  onRequireAuth: () => void;
   onClose: () => void;
   onCreated: (groupId: string, openInviteSheet?: boolean) => void;
 }
 
-export function GroupModal({ onClose, onCreated }: GroupModalProps) {
+export function GroupModal({
+  currentUser,
+  friends,
+  onSocialUpdated,
+  onRequireAuth,
+  onClose,
+  onCreated,
+}: GroupModalProps) {
   const [name, setName] = useState("");
   const [mode, setMode] = useState<GroupMode>("dining");
-  const [baseCurrency, setBaseCurrency] = useState("TWD");
+  const [baseCurrency, setBaseCurrency] = useState(currentUser?.defaultCurrency || "TWD");
   const [description, setDescription] = useState("");
-  const [creatorName, setCreatorName] = useState("我");
+  const [creatorName, setCreatorName] = useState(currentUser?.displayName || "我");
 
-  // LINE-style friend picker state
-  const [friends, setFriends] = useState<Friend[]>([]);
+  // Personal friend picker state
   const [selectedFriendIds, setSelectedFriendIds] = useState<string[]>([]);
   const [friendSearch, setFriendSearch] = useState("");
   const [showAddFriend, setShowAddFriend] = useState(false);
-  const [newFriendName, setNewFriendName] = useState("");
-  const [newFriendHandle, setNewFriendHandle] = useState("");
+  const [friendQuery, setFriendQuery] = useState("");
+  const [friendNotice, setFriendNotice] = useState("");
   const [addingFriend, setAddingFriend] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
-
-  useEffect(() => {
-    fetch("/api/friends", { cache: "no-store" })
-      .then((r) => r.json())
-      .then((data) => {
-        if (Array.isArray(data.friends)) setFriends(data.friends);
-      })
-      .catch(() => {});
-  }, []);
 
   const toggleFriend = (id: string) => {
     setSelectedFriendIds((prev) =>
@@ -45,29 +46,35 @@ export function GroupModal({ onClose, onCreated }: GroupModalProps) {
   };
 
   const handleAddFriend = async () => {
-    if (!newFriendName.trim()) return;
+    if (!friendQuery.trim()) return;
     setAddingFriend(true);
     setError("");
+    setFriendNotice("");
     try {
       const res = await fetch("/api/friends", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: newFriendName.trim(),
-          handle: newFriendHandle.trim() || undefined,
-        }),
+        body: JSON.stringify({ query: friendQuery.trim() }),
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "新增好友失敗");
+        setError(data.error || "送出好友邀請失敗");
         return;
       }
-      setFriends(data.friends ?? []);
-      if (data.friend?.id) {
-        setSelectedFriendIds((prev) => [...prev, data.friend.id]);
+      onSocialUpdated({
+        friends: data.friends ?? [],
+        incomingRequests: data.incomingRequests ?? [],
+        outgoingRequests: data.outgoingRequests ?? [],
+        totalUnreadMessages: data.totalUnreadMessages ?? 0,
+        totalPendingRequests: data.totalPendingRequests ?? 0,
+      });
+      if (data.result?.status === "accepted" && data.result?.friendshipId) {
+        setSelectedFriendIds((prev) => [...prev, data.result.friendshipId]);
+        setFriendNotice(`已與 ${data.result.targetName} 成為好友並自動勾選！`);
+      } else {
+        setFriendNotice(`已送出好友邀請給 ${data.result?.targetName ?? ""}，待對方接受後即可勾選`);
       }
-      setNewFriendName("");
-      setNewFriendHandle("");
+      setFriendQuery("");
       setShowAddFriend(false);
     } finally {
       setAddingFriend(false);
@@ -134,6 +141,11 @@ export function GroupModal({ onClose, onCreated }: GroupModalProps) {
         <form onSubmit={handleSubmit}>
           <div className="modal-body">
             {error && <div className="error-banner">{error}</div>}
+            {friendNotice && (
+              <div className="preview-strip" style={{ color: "var(--brand-ink)", fontWeight: 500 }}>
+                {friendNotice}
+              </div>
+            )}
 
             <div className="field">
               <label className="label">使用情境</label>
@@ -219,44 +231,38 @@ export function GroupModal({ onClose, onCreated }: GroupModalProps) {
               </div>
             </div>
 
-            {/* LINE-style Friend Picker */}
+            {/* Personal Friend Picker */}
             <div className="field">
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <span className="label">從好友名單邀請（已選 {selectedFriends.length} 位）</span>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  onClick={() => setShowAddFriend((v) => !v)}
-                >
-                  <UserPlus size={14} />
-                  {showAddFriend ? "收合" : "加新好友"}
-                </button>
+                <span className="label">從我的好友名單邀請（已選 {selectedFriends.length} 位）</span>
+                {currentUser && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => setShowAddFriend((v) => !v)}
+                  >
+                    <UserPlus size={14} />
+                    {showAddFriend ? "收合" : "加新好友"}
+                  </button>
+                )}
               </div>
 
-              {showAddFriend && (
+              {currentUser && showAddFriend && (
                 <div className="preview-strip" style={{ gap: 8 }}>
-                  <div className="form-grid">
+                  <div style={{ display: "flex", gap: 8 }}>
                     <input
                       className="input"
-                      placeholder="好友暱稱（例如：阿明）"
-                      value={newFriendName}
-                      onChange={(e) => setNewFriendName(e.target.value)}
+                      placeholder="輸入朋友的 @ID 或註冊信箱..."
+                      value={friendQuery}
+                      onChange={(e) => setFriendQuery(e.target.value)}
                     />
-                    <input
-                      className="input"
-                      placeholder="好友 ID（選填，如 @aming）"
-                      value={newFriendHandle}
-                      onChange={(e) => setNewFriendHandle(e.target.value)}
-                    />
-                  </div>
-                  <div style={{ display: "flex", justifyContent: "flex-end" }}>
                     <button
                       type="button"
                       className="btn btn-primary btn-sm"
-                      disabled={addingFriend || !newFriendName.trim()}
+                      disabled={addingFriend || !friendQuery.trim()}
                       onClick={handleAddFriend}
                     >
-                      加入好友並勾選
+                      送出邀請
                     </button>
                   </div>
                 </div>
@@ -271,8 +277,20 @@ export function GroupModal({ onClose, onCreated }: GroupModalProps) {
                       className="member-chip selected"
                       onClick={() => toggleFriend(f.id)}
                     >
-                      <span className="avatar avatar-sm" style={{ background: f.avatarColor }}>
-                        {f.name.slice(0, 1)}
+                      <span
+                        className="avatar avatar-sm"
+                        style={{ background: f.avatarColor, overflow: "hidden" }}
+                      >
+                        {f.avatarUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={f.avatarUrl}
+                            alt={f.name}
+                            style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                          />
+                        ) : (
+                          f.name.slice(0, 1)
+                        )}
                       </span>
                       {f.name}
                       <X size={12} />
@@ -281,12 +299,26 @@ export function GroupModal({ onClose, onCreated }: GroupModalProps) {
                 </div>
               )}
 
-              {friends.length === 0 ? (
+              {!currentUser ? (
+                <div
+                  className="preview-strip"
+                  style={{ textAlign: "center", padding: "16px 14px", color: "var(--ink-muted)", alignItems: "center" }}
+                >
+                  <span>登入後即可從你的個人好友名單一鍵勾選成員。</span>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={onRequireAuth}
+                  >
+                    登入帳號
+                  </button>
+                </div>
+              ) : friends.length === 0 ? (
                 <div
                   className="preview-strip"
                   style={{ textAlign: "center", padding: "18px 14px", color: "var(--ink-muted)" }}
                 >
-                  目前好友名單是空的，可點右上角「加新好友」，或先建立群組後直接用邀請連結找朋友加入。
+                  你的好友名單目前是空的，可點右上角「加新好友」，或先建立群組後用邀請連結找朋友加入。
                 </div>
               ) : (
                 <>
@@ -329,8 +361,20 @@ export function GroupModal({ onClose, onCreated }: GroupModalProps) {
                           }}
                         >
                           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                            <span className="avatar" style={{ background: f.avatarColor }}>
-                              {f.name.slice(0, 1)}
+                            <span
+                              className="avatar"
+                              style={{ background: f.avatarColor, overflow: "hidden" }}
+                            >
+                              {f.avatarUrl ? (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img
+                                  src={f.avatarUrl}
+                                  alt={f.name}
+                                  style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                                />
+                              ) : (
+                                f.name.slice(0, 1)
+                              )}
                             </span>
                             <div>
                               <div style={{ fontWeight: 600, fontSize: 14 }}>{f.name}</div>
@@ -360,7 +404,7 @@ export function GroupModal({ onClose, onCreated }: GroupModalProps) {
 
               <span className="helper" style={{ display: "flex", alignItems: "center", gap: 5, marginTop: 4 }}>
                 <Link2 size={13} />
-                也可不先選好友，建立後直接把邀請連結傳到 LINE 讓朋友自己點開加入。
+                也可不先選好友，建立後直接把邀請連結傳給朋友加入。
               </span>
             </div>
           </div>
