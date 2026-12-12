@@ -28,12 +28,13 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: "平帳 SplitLedger — iOS 友善多人協作分帳本",
+  title: "SplitLedger",
+  applicationName: "SplitLedger",
   description:
     "專為朋友聚餐、團體旅遊與室友日常設計的全端分帳軟體：支援均分、指定金額、比例、份數與依品項分攤，內建多幣別匯率、固定帳單模板、消費統計圖表與最少轉帳次數智慧結算。",
   appleWebApp: {
     capable: true,
-    title: "平帳",
+    title: "SplitLedger",
     statusBarStyle: "default",
   },
   formatDetection: {
