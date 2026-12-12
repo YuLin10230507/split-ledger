@@ -1195,10 +1195,45 @@ button {
   gap: 12px;
 }
 
+.expense-row-2col {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  gap: 8px;
+}
+
+.expense-row-3col {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(74px, 0.7fr) minmax(0, 1.15fr);
+  gap: 8px;
+}
+
+.expense-row-2col .field,
+.expense-row-3col .field {
+  min-width: 0;
+}
+
+.expense-row-2col .input,
+.expense-row-2col .select,
+.expense-row-3col .input,
+.expense-row-3col .select {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  padding: 8px 9px;
+  min-height: 40px;
+}
+
+.expense-row-2col input[type="date"] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+}
+
 .field {
   display: flex;
   flex-direction: column;
   gap: 5px;
+  min-width: 0;
 }
 
 .field-full {
@@ -1227,18 +1262,26 @@ button {
   justify-content: center;
   padding: 20px;
   z-index: 100;
-  overflow-y: auto;
+  overflow: hidden;
 }
 
 .modal-panel {
   width: 100%;
   max-width: 640px;
-  max-height: calc(100vh - 40px);
+  max-height: calc(100dvh - 40px);
   background: var(--bg-surface);
   border-radius: 22px;
   box-shadow: var(--shadow-modal);
   display: flex;
   flex-direction: column;
+  overflow: hidden;
+}
+
+.modal-panel > form {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
   overflow: hidden;
 }
 
@@ -1249,14 +1292,28 @@ button {
   border-radius: 99px;
   background: var(--border-strong);
   margin: 8px auto 0;
+  flex-shrink: 0;
 }
 
 .modal-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 16px 20px;
+  gap: 8px;
+  padding: 14px 18px;
   border-bottom: 0.5px solid var(--border);
+  flex-shrink: 0;
+}
+
+.modal-header.ios-action-header {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  padding: 12px 14px;
+}
+
+.modal-header.ios-action-header h2 {
+  text-align: center;
 }
 
 .modal-header h2 {
@@ -1266,11 +1323,15 @@ button {
 }
 
 .modal-body {
-  padding: 18px 20px;
+  padding: 16px 18px calc(22px + env(safe-area-inset-bottom, 0px));
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
-  gap: 15px;
+  gap: 13px;
 }
 
 .modal-footer {
@@ -1278,9 +1339,10 @@ button {
   align-items: center;
   justify-content: flex-end;
   gap: 10px;
-  padding: 14px 20px calc(14px + env(safe-area-inset-bottom, 0px));
+  padding: 12px 18px calc(12px + env(safe-area-inset-bottom, 0px));
   border-top: 0.5px solid var(--border);
   background: var(--bg-canvas);
+  flex-shrink: 0;
 }
 
 /* iOS Segmented Control */
@@ -1887,6 +1949,10 @@ button {
     max-width: 100%;
     max-height: 90dvh;
     border-radius: 24px 24px 0 0;
+  }
+  .modal-body {
+    padding: 14px 14px calc(28px + env(safe-area-inset-bottom, 0px));
+    gap: 11px;
   }
   .chat-modal {
     height: 88dvh;

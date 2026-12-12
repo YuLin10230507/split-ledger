@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Plus, Trash2, X } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import {
   CATEGORIES,
   CURRENCIES,
@@ -269,35 +269,62 @@ export function ExpenseModal({
   );
 
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="expense-modal-title">
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="expense-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
       <div className="modal-panel">
         <div className="sheet-grabber" />
-        <div className="modal-header">
-          <h2 id="expense-modal-title">{editingExpense ? "編輯支出" : "記一筆"}</h2>
-          <button type="button" className="btn btn-ghost btn-icon" onClick={onClose} aria-label="關閉">
-            <X size={18} />
-          </button>
-        </div>
-
         <form onSubmit={handleSubmit}>
+          <div className="modal-header ios-action-header">
+            <div style={{ justifySelf: "start" }}>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                style={{ padding: "6px 10px" }}
+                onClick={onClose}
+              >
+                取消
+              </button>
+            </div>
+            <h2 id="expense-modal-title">{editingExpense ? "編輯支出" : "記一筆"}</h2>
+            <div style={{ justifySelf: "end" }}>
+              <button
+                id="expense-submit-btn"
+                type="submit"
+                className="btn btn-primary btn-sm"
+                disabled={submitting || !preview.ok}
+              >
+                {submitting ? "儲存中..." : editingExpense ? "儲存" : "確定"}
+              </button>
+            </div>
+          </div>
+
           <div className="modal-body">
             {error && <div className="error-banner">{error}</div>}
 
-            <div className="form-grid">
-              <div className="field field-full">
-                <label className="label" htmlFor="exp-title">
-                  項目
-                </label>
-                <input
-                  id="exp-title"
-                  className="input"
-                  placeholder="晚餐、車票、電費..."
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  autoFocus
-                />
-              </div>
+            {/* Row 1: Title */}
+            <div className="field">
+              <label className="label" htmlFor="exp-title">
+                項目
+              </label>
+              <input
+                id="exp-title"
+                className="input"
+                placeholder="晚餐、車票、電費..."
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                autoFocus
+              />
+            </div>
 
+            {/* Row 2: Category + Date on one row */}
+            <div className="expense-row-2col">
               <div className="field">
                 <label className="label" htmlFor="exp-category">
                   分類
@@ -328,7 +355,10 @@ export function ExpenseModal({
                   onChange={(e) => setExpenseDate(e.target.value)}
                 />
               </div>
+            </div>
 
+            {/* Row 3: Payer + Currency + Amount on one row */}
+            <div className={splitType === "itemized" ? "expense-row-2col" : "expense-row-3col"}>
               <div className="field">
                 <label className="label" htmlFor="exp-payer">
                   付款人
@@ -353,13 +383,13 @@ export function ExpenseModal({
                 </label>
                 <select
                   id="exp-currency"
-                  className="select"
+                  className="select num"
                   value={currency}
                   onChange={(e) => handleCurrencyChange(e.target.value)}
                 >
                   {CURRENCIES.map((c) => (
                     <option key={c.code} value={c.code}>
-                      {c.code} — {c.name}
+                      {c.code}
                     </option>
                   ))}
                 </select>
@@ -368,11 +398,12 @@ export function ExpenseModal({
               {splitType !== "itemized" && (
                 <div className="field">
                   <label className="label" htmlFor="exp-amount">
-                    金額（{currency}）
+                    金額
                   </label>
                   <input
                     id="exp-amount"
                     type="number"
+                    inputMode="decimal"
                     step="any"
                     min="0"
                     className="input num"
@@ -382,24 +413,25 @@ export function ExpenseModal({
                   />
                 </div>
               )}
-
-              {currency !== group.baseCurrency && (
-                <div className="field">
-                  <label className="label" htmlFor="exp-rate">
-                    匯率（1 {currency} → {group.baseCurrency}）
-                  </label>
-                  <input
-                    id="exp-rate"
-                    type="number"
-                    step="any"
-                    min="0"
-                    className="input num"
-                    value={exchangeRate}
-                    onChange={(e) => setExchangeRate(e.target.value)}
-                  />
-                </div>
-              )}
             </div>
+
+            {currency !== group.baseCurrency && (
+              <div className="field">
+                <label className="label" htmlFor="exp-rate">
+                  匯率（1 {currency} → {group.baseCurrency}）
+                </label>
+                <input
+                  id="exp-rate"
+                  type="number"
+                  inputMode="decimal"
+                  step="any"
+                  min="0"
+                  className="input num"
+                  value={exchangeRate}
+                  onChange={(e) => setExchangeRate(e.target.value)}
+                />
+              </div>
+            )}
 
             {/* Split Type Selector */}
             <div className="field">
@@ -621,25 +653,11 @@ export function ExpenseModal({
               <input
                 id="exp-note"
                 className="input"
-                placeholder="例如：刷台新卡、含 10% 服務費"
+                placeholder="選填..."
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
               />
             </div>
-          </div>
-
-          <div className="modal-footer">
-            <button type="button" className="btn btn-secondary" onClick={onClose}>
-              取消
-            </button>
-            <button
-              id="expense-submit-btn"
-              type="submit"
-              className="btn btn-primary"
-              disabled={submitting || !preview.ok}
-            >
-              {submitting ? "儲存中..." : editingExpense ? "儲存變更" : "新增支出"}
-            </button>
           </div>
         </form>
       </div>
