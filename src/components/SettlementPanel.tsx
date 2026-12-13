@@ -127,67 +127,74 @@ export function SettlementPanel({
   };
 
   return (
-    <div className="two-col-grid">
-      {/* Left column: Smart transfers + manual repayment */}
-      <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-        <section className="surface">
-          <div className="surface-header">
-            <h2 className="surface-title">結算建議</h2>
-            <span className="pill pill-brand num">{transfers.length} 筆</span>
-          </div>
+    <div className="settlement-stack">
+      {/* Top: Smart settlement suggestions */}
+      <section className="surface">
+        <div className="surface-header">
+          <h2 className="surface-title">結算建議</h2>
+          <span className="pill pill-brand num">{transfers.length} 筆</span>
+        </div>
 
-          <div className="surface-body">
-            {transfers.length === 0 ? (
-              <div className="empty-state" style={{ padding: "26px 16px" }}>
-                <CheckCircle2 size={34} color="var(--positive)" />
-                <h3>已全部結清</h3>
-              </div>
-            ) : (
-              <div className="transfer-list">
-                {transfers.map((t, idx) => (
-                  <div key={`${t.fromMemberId}-${t.toMemberId}`} className="transfer-card">
-                    <div className="transfer-flow">
-                      <span>{labelOf(t.fromMemberId, t.fromMemberName)}</span>
-                      <span className="transfer-arrow">
-                        <ArrowRight size={16} />
-                      </span>
-                      <span>{labelOf(t.toMemberId, t.toMemberName)}</span>
-                    </div>
-                    <div className="transfer-right">
-                      <span className="transfer-amount num">
-                        {formatMoney(t.amountBase, group.baseCurrency)}
-                      </span>
-                      <button
-                        type="button"
-                        className="btn btn-primary btn-sm"
-                        disabled={settlingIdx === idx}
-                        onClick={() => handleRecordTransfer(t, idx)}
-                      >
-                        <Check size={14} />
-                        {settlingIdx === idx ? "..." : "已還款"}
-                      </button>
-                    </div>
+        <div className="surface-body">
+          {transfers.length === 0 ? (
+            <div className="empty-state" style={{ padding: "16px 12px" }}>
+              <CheckCircle2 size={28} color="var(--positive)" />
+              <h3 style={{ fontSize: 15 }}>已全部結清</h3>
+            </div>
+          ) : (
+            <div className="transfer-list">
+              {transfers.map((t, idx) => (
+                <div key={`${t.fromMemberId}-${t.toMemberId}`} className="transfer-card">
+                  <div className="transfer-flow">
+                    <span>{labelOf(t.fromMemberId, t.fromMemberName)}</span>
+                    <span className="transfer-arrow">
+                      <ArrowRight size={15} />
+                    </span>
+                    <span>{labelOf(t.toMemberId, t.toMemberName)}</span>
                   </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </section>
+                  <div className="transfer-right">
+                    <span className="transfer-amount num">
+                      {formatMoney(t.amountBase, group.baseCurrency)}
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      disabled={settlingIdx === idx}
+                      onClick={() => handleRecordTransfer(t, idx)}
+                    >
+                      <Check size={14} />
+                      {settlingIdx === idx ? "..." : "已還款"}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
 
-        {/* Manual partial/custom repayment */}
-        <section className="surface">
-          <div className="surface-header">
-            <h2 className="surface-title">記錄還款</h2>
-          </div>
-          <form className="surface-body" onSubmit={handleCustomRepayment}>
-            <div className="form-grid">
-              <div className="field">
-                <label className="label" htmlFor="repay-from">
-                  付款人
-                </label>
+      {/* Middle: Compact Side-by-Side Repayment Form + Member Balances (even on mobile) */}
+      <div className="settlement-compact-pair">
+        {/* Left: Compact Manual Repayment */}
+        <section className="surface compact-card">
+          <form onSubmit={handleCustomRepayment} className="compact-card-form">
+            <div className="surface-header compact-card-header">
+              <h2 className="surface-title">記錄還款</h2>
+              <button
+                type="submit"
+                className="btn btn-primary btn-xs"
+                disabled={submittingCustom || group.members.length < 2}
+              >
+                <Send size={12} />
+                {submittingCustom ? "..." : "記錄"}
+              </button>
+            </div>
+            <div className="surface-body compact-card-body">
+              <div className="repay-pair-row">
                 <select
                   id="repay-from"
-                  className="select"
+                  aria-label="付款人"
+                  className="select compact-control"
                   value={fromId}
                   onChange={(e) => setFromId(e.target.value)}
                 >
@@ -197,14 +204,11 @@ export function SettlementPanel({
                     </option>
                   ))}
                 </select>
-              </div>
-              <div className="field">
-                <label className="label" htmlFor="repay-to">
-                  收款人
-                </label>
+                <ArrowRight size={13} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
                 <select
                   id="repay-to"
-                  className="select"
+                  aria-label="收款人"
+                  className="select compact-control"
                   value={toId}
                   onChange={(e) => setToId(e.target.value)}
                 >
@@ -215,55 +219,38 @@ export function SettlementPanel({
                   ))}
                 </select>
               </div>
-              <div className="field">
-                <label className="label" htmlFor="repay-amount">
-                  金額（{group.baseCurrency}）
-                </label>
-                <input
-                  id="repay-amount"
-                  type="number"
-                  step="any"
-                  min="0"
-                  className="input num"
-                  placeholder="0"
-                  value={customAmount}
-                  onChange={(e) => setCustomAmount(e.target.value)}
-                />
-              </div>
-              <div className="field">
-                <label className="label" htmlFor="repay-note">
-                  備註
-                </label>
-                <input
-                  id="repay-note"
-                  className="input"
-                  placeholder="選填"
-                  value={customNote}
-                  onChange={(e) => setCustomNote(e.target.value)}
-                />
-              </div>
-            </div>
-            <div style={{ marginTop: 14, display: "flex", justifyContent: "flex-end" }}>
-              <button
-                type="submit"
-                className="btn btn-secondary"
-                disabled={submittingCustom || group.members.length < 2}
-              >
-                <Send size={14} />
-                {submittingCustom ? "儲存中..." : "記錄還款"}
-              </button>
+
+              <input
+                id="repay-amount"
+                type="number"
+                inputMode="decimal"
+                step="any"
+                min="0"
+                className="input num compact-control"
+                placeholder={`金額 (${group.baseCurrency})`}
+                aria-label={`還款金額（${group.baseCurrency}）`}
+                value={customAmount}
+                onChange={(e) => setCustomAmount(e.target.value)}
+              />
+
+              <input
+                id="repay-note"
+                className="input compact-control"
+                placeholder="備註（選填）"
+                aria-label="備註"
+                value={customNote}
+                onChange={(e) => setCustomNote(e.target.value)}
+              />
             </div>
           </form>
         </section>
-      </div>
 
-      {/* Right column: Member balances + Share & Export */}
-      <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-        <section className="surface">
-          <div className="surface-header">
+        {/* Right: Compact Member Balances */}
+        <section className="surface compact-card">
+          <div className="surface-header compact-card-header">
             <h2 className="surface-title">成員餘額</h2>
           </div>
-          <div className="surface-body">
+          <div className="surface-body compact-card-body compact-balance-list">
             {balances.map((b) => {
               const pct = Math.min(100, (Math.abs(b.netBalanceBase) / maxAbsBalance) * 100);
               const isPos = b.netBalanceBase > 0.01;
@@ -271,29 +258,39 @@ export function SettlementPanel({
               const member = memberById.get(b.memberId);
               const displayLabel = labelOf(b.memberId, b.memberName);
               return (
-                <div key={b.memberId} className="balance-row">
-                  <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                    <span className="avatar" style={{ background: b.avatarColor, overflow: "hidden" }}>
-                      {member?.avatarUrl ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={member.avatarUrl}
-                          alt={displayLabel}
-                          style={{ width: "100%", height: "100%", objectFit: "cover" }}
-                        />
-                      ) : (
-                        displayLabel.slice(0, 1)
-                      )}
-                    </span>
-                    <div>
-                      <div style={{ fontWeight: 600, fontSize: 14 }}>{displayLabel}</div>
-                      <div style={{ fontSize: 11.5, color: "var(--ink-muted)" }} className="num">
-                        付 {formatMoney(b.totalPaidBase, group.baseCurrency)} · 攤{" "}
-                        {formatMoney(b.totalOwedBase, group.baseCurrency)}
-                      </div>
+                <div key={b.memberId} className="compact-balance-item">
+                  <div className="compact-balance-top">
+                    <div className="compact-balance-user">
+                      <span
+                        className="avatar compact-avatar"
+                        style={{ background: b.avatarColor, overflow: "hidden" }}
+                      >
+                        {member?.avatarUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={member.avatarUrl}
+                            alt={displayLabel}
+                            style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                          />
+                        ) : (
+                          displayLabel.slice(0, 1)
+                        )}
+                      </span>
+                      <span className="compact-balance-name">{displayLabel}</span>
                     </div>
+                    <span
+                      className={`num compact-balance-net ${
+                        isPos ? "balance-positive" : isNeg ? "balance-negative" : "balance-zero"
+                      }`}
+                    >
+                      {isPos
+                        ? `+${formatMoney(b.netBalanceBase, group.baseCurrency)}`
+                        : isNeg
+                          ? `-${formatMoney(Math.abs(b.netBalanceBase), group.baseCurrency)}`
+                          : "已結清"}
+                    </span>
                   </div>
-                  <div className="bar-track">
+                  <div className="bar-track" style={{ height: 4 }}>
                     <div
                       className="bar-fill"
                       style={{
@@ -306,66 +303,61 @@ export function SettlementPanel({
                       }}
                     />
                   </div>
-                  <div
-                    className={`num ${isPos ? "balance-positive" : isNeg ? "balance-negative" : "balance-zero"}`}
-                    style={{ textAlign: "right", minWidth: 92 }}
-                  >
-                    {isPos
-                      ? `收 ${formatMoney(b.netBalanceBase, group.baseCurrency)}`
-                      : isNeg
-                        ? `付 ${formatMoney(Math.abs(b.netBalanceBase), group.baseCurrency)}`
-                        : "已結清"}
+                  <div className="compact-balance-sub num">
+                    付 {formatMoney(b.totalPaidBase, group.baseCurrency)} · 攤{" "}
+                    {formatMoney(b.totalOwedBase, group.baseCurrency)}
                   </div>
                 </div>
               );
             })}
           </div>
         </section>
-
-        <section className="surface">
-          <div className="surface-header">
-            <h2 className="surface-title">分享與匯出</h2>
-          </div>
-          <div className="surface-body">
-            <div className="summary-box">{summaryText}</div>
-            <div className="export-bar">
-              <button
-                id="copy-summary-btn"
-                type="button"
-                className="btn btn-primary btn-sm"
-                onClick={() => copyToClipboard(summaryText, "已複製結算摘要")}
-              >
-                <Copy size={14} />
-                複製摘要
-              </button>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => copyToClipboard(shareUrl, "已複製連結")}
-              >
-                <Link2 size={14} />
-                複製連結
-              </button>
-              <a
-                href={`/api/groups/${group.id}/export?format=csv`}
-                className="btn btn-secondary btn-sm"
-                style={{ textDecoration: "none" }}
-              >
-                <Download size={14} />
-                CSV
-              </a>
-              <a
-                href={`/api/groups/${group.id}/export?format=json`}
-                className="btn btn-secondary btn-sm"
-                style={{ textDecoration: "none" }}
-              >
-                <FileJson size={14} />
-                JSON
-              </a>
-            </div>
-          </div>
-        </section>
       </div>
+
+      {/* Bottom: Share & Export */}
+      <section className="surface">
+        <div className="surface-header">
+          <h2 className="surface-title">分享與匯出</h2>
+        </div>
+        <div className="surface-body">
+          <div className="summary-box">{summaryText}</div>
+          <div className="export-bar">
+            <button
+              id="copy-summary-btn"
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={() => copyToClipboard(summaryText, "已複製結算摘要")}
+            >
+              <Copy size={14} />
+              複製摘要
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => copyToClipboard(shareUrl, "已複製連結")}
+            >
+              <Link2 size={14} />
+              複製連結
+            </button>
+            <a
+              href={`/api/groups/${group.id}/export?format=csv`}
+              className="btn btn-secondary btn-sm"
+              style={{ textDecoration: "none" }}
+            >
+              <Download size={14} />
+              CSV
+            </a>
+            <a
+              href={`/api/groups/${group.id}/export?format=json`}
+              className="btn btn-secondary btn-sm"
+              style={{ textDecoration: "none" }}
+            >
+              <FileJson size={14} />
+              JSON
+            </a>
+          </div>
+        </div>
+      </section>
     </div>
   );
 }

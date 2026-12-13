@@ -599,6 +599,13 @@ button {
   font-size: 13px;
 }
 
+.btn-xs {
+  min-height: 28px;
+  padding: 4px 9px;
+  font-size: 12px;
+  gap: 4px;
+}
+
 .btn-icon {
   min-height: 36px;
   min-width: 36px;
@@ -939,6 +946,126 @@ button {
   align-items: start;
 }
 
+.settlement-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.settlement-compact-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: stretch;
+}
+
+.compact-card {
+  min-width: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.compact-card-form {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+
+.compact-card-header {
+  padding: 10px 12px;
+  gap: 6px;
+}
+
+.compact-card-header .surface-title {
+  font-size: 14.5px;
+}
+
+.compact-card-body {
+  padding: 10px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.repay-pair-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 5px;
+}
+
+.compact-control {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 34px;
+  padding: 6px 8px;
+  font-size: 13px;
+  border-radius: 10px;
+}
+
+.compact-balance-list {
+  gap: 8px;
+}
+
+.compact-balance-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-bottom: 8px;
+  border-bottom: 0.5px solid var(--border);
+}
+
+.compact-balance-item:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.compact-balance-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+
+.compact-balance-user {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.compact-avatar {
+  width: 22px;
+  height: 22px;
+  font-size: 10.5px;
+  flex-shrink: 0;
+}
+
+.compact-balance-name {
+  font-weight: 600;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.compact-balance-net {
+  font-size: 12px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.compact-balance-sub {
+  font-size: 10.5px;
+  color: var(--ink-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .transfer-list {
   display: flex;
   flex-direction: column;
@@ -1187,6 +1314,12 @@ button {
   padding: 14px 16px;
   border-radius: var(--radius-md);
   background: var(--bg-canvas);
+}
+
+.recurring-form-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
 }
 
 .form-grid {
@@ -2393,6 +2526,37 @@ button {
   .balance-row .bar-track {
     grid-column: 1 / -1;
     height: 5px;
+  }
+  .settlement-stack {
+    gap: 10px;
+  }
+  .settlement-compact-pair {
+    grid-template-columns: minmax(0, 1.04fr) minmax(0, 0.96fr);
+    gap: 8px;
+  }
+  .compact-card-header {
+    padding: 9px 10px;
+  }
+  .compact-card-header .surface-title {
+    font-size: 13.5px;
+  }
+  .compact-card-body {
+    padding: 8px 10px 10px;
+    gap: 7px;
+  }
+  .compact-control {
+    min-height: 32px;
+    padding: 5px 7px;
+    font-size: 12.5px;
+  }
+  .repay-pair-row {
+    gap: 3px;
+  }
+  .compact-balance-name {
+    font-size: 12.5px;
+  }
+  .compact-balance-net {
+    font-size: 11.5px;
   }
   .split-input-row {
     grid-template-columns: minmax(0, 1fr) 92px 72px;

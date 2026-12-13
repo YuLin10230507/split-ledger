@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CalendarClock, Play, Plus, Trash2 } from "lucide-react";
+import { CalendarClock, Check, Play, Trash2 } from "lucide-react";
 import {
   CATEGORIES,
   CURRENCIES,
@@ -26,8 +26,10 @@ interface RecurringPanelProps {
 }
 
 type RecurringSplitType = Exclude<SplitType, "itemized">;
+const RECURRING_SPLIT_TYPES: RecurringSplitType[] = ["equal", "exact", "percent", "shares"];
 
 export function RecurringPanel({ group, currentUser, onUpdated, onToast }: RecurringPanelProps) {
+  const defaultMemberIds = group.members.map((m) => m.id);
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState<ExpenseCategory>("rent");
   const [amount, setAmount] = useState("");
@@ -36,6 +38,7 @@ export function RecurringPanel({ group, currentUser, onUpdated, onToast }: Recur
   const [frequency, setFrequency] = useState<RecurringFrequency>("monthly");
   const [nextDueDate, setNextDueDate] = useState(new Date().toISOString().slice(0, 10));
   const [splitType, setSplitType] = useState<RecurringSplitType>("equal");
+  const [participantIds, setParticipantIds] = useState<string[]>(defaultMemberIds);
   const [splitConfig, setSplitConfig] = useState<Record<string, string>>(() => {
     const out: Record<string, string> = {};
     group.members.forEach((m) => {
@@ -51,11 +54,24 @@ export function RecurringPanel({ group, currentUser, onUpdated, onToast }: Recur
     group.members.map((m) => [m.id, formatMemberName(m, currentUser)])
   );
 
+  const toggleParticipant = (memberId: string) => {
+    setParticipantIds((prev) =>
+      prev.includes(memberId) ? prev.filter((id) => id !== memberId) : [...prev, memberId]
+    );
+  };
+
   const handleCreateRule = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
     if (!title.trim() || Number(amount) <= 0) {
-      setError("請輸入固定帳單名稱與大於 0 的金額");
+      setError("請輸入固定支出項目與大於 0 的金額");
+      return;
+    }
+
+    const activeParticipants =
+      splitType === "equal" ? participantIds : group.members.map((m) => m.id);
+    if (activeParticipants.length === 0) {
+      setError("請至少選擇一位分攤成員");
       return;
     }
 
@@ -77,23 +93,23 @@ export function RecurringPanel({ group, currentUser, onUpdated, onToast }: Recur
           category,
           amount: Number(amount),
           currency,
-          payerId,
+          payerId: payerId || group.members[0]?.id,
           splitType,
           splitConfig: numericConfig,
-          participantIds: group.members.map((m) => m.id),
+          participantIds: activeParticipants,
           frequency,
           nextDueDate,
         }),
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "新增固定帳單失敗");
+        setError(data.error || "新增固定支出失敗");
         return;
       }
       setTitle("");
       setAmount("");
       onUpdated(data);
-      onToast("已新增固定帳單模板");
+      onToast("已新增固定支出模板");
     } finally {
       setSubmitting(false);
     }
@@ -126,7 +142,7 @@ export function RecurringPanel({ group, currentUser, onUpdated, onToast }: Recur
       const data = await res.json();
       if (res.ok) {
         onUpdated(data);
-        onToast("已刪除固定帳單模板");
+        onToast("已刪除固定支出模板");
       }
     } finally {
       setBusyRuleId(null);
@@ -143,8 +159,8 @@ export function RecurringPanel({ group, currentUser, onUpdated, onToast }: Recur
 
         <div className="surface-body">
           {group.recurringRules.length === 0 ? (
-            <div className="empty-state" style={{ padding: "30px 16px" }}>
-              <CalendarClock size={32} />
+            <div className="empty-state" style={{ padding: "24px 16px" }}>
+              <CalendarClock size={30} />
               <h3>尚無固定開銷</h3>
             </div>
           ) : (
@@ -163,8 +179,8 @@ export function RecurringPanel({ group, currentUser, onUpdated, onToast }: Recur
                       {memberNameMap.get(rule.payerId) ?? "未知"} 付 · {rule.nextDueDate}
                     </div>
                   </div>
-                  <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                    <span className="num" style={{ fontWeight: 700, fontSize: 16 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <span className="num" style={{ fontWeight: 700, fontSize: 15 }}>
                       {formatMoney(rule.amount, rule.currency)}
                     </span>
                     <button
@@ -174,7 +190,7 @@ export function RecurringPanel({ group, currentUser, onUpdated, onToast }: Recur
                       onClick={() => handleTrigger(rule.id, rule.title)}
                     >
                       <Play size={13} />
-                      立即記帳
+                      記帳
                     </button>
                     <button
                       type="button"
@@ -194,19 +210,21 @@ export function RecurringPanel({ group, currentUser, onUpdated, onToast }: Recur
       </section>
 
       <section className="surface">
-        <div className="surface-header">
-          <h2 className="surface-title">新增固定開銷</h2>
-        </div>
-        <form className="surface-body" onSubmit={handleCreateRule}>
-          {error && (
-            <div className="error-banner" style={{ marginBottom: 14 }}>
-              {error}
-            </div>
-          )}
-          <div className="form-grid">
-            <div className="field field-full">
+        <form onSubmit={handleCreateRule}>
+          <div className="surface-header">
+            <h2 className="surface-title">新增固定開銷</h2>
+            <button type="submit" className="btn btn-primary btn-sm" disabled={submitting}>
+              {submitting ? "儲存中..." : "確定"}
+            </button>
+          </div>
+
+          <div className="surface-body recurring-form-stack">
+            {error && <div className="error-banner">{error}</div>}
+
+            {/* Row 1: Title (matches 記一筆) */}
+            <div className="field">
               <label className="label" htmlFor="rec-title">
-                名稱
+                項目
               </label>
               <input
                 id="rec-title"
@@ -217,158 +235,196 @@ export function RecurringPanel({ group, currentUser, onUpdated, onToast }: Recur
               />
             </div>
 
-            <div className="field">
-              <label className="label" htmlFor="rec-amount">
-                金額
-              </label>
-              <input
-                id="rec-amount"
-                type="number"
-                step="any"
-                min="0"
-                className="input num"
-                placeholder="0"
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-              />
+            {/* Row 2: Category + Next Due Date on one row (matches 記一筆) */}
+            <div className="expense-row-2col">
+              <div className="field">
+                <label className="label" htmlFor="rec-category">
+                  分類
+                </label>
+                <select
+                  id="rec-category"
+                  className="select"
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value as ExpenseCategory)}
+                >
+                  {(Object.keys(CATEGORIES) as ExpenseCategory[]).map((c) => (
+                    <option key={c} value={c}>
+                      {CATEGORIES[c].label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="field">
+                <label className="label" htmlFor="rec-date">
+                  下次出帳日
+                </label>
+                <input
+                  id="rec-date"
+                  type="date"
+                  className="input num"
+                  value={nextDueDate}
+                  onChange={(e) => setNextDueDate(e.target.value)}
+                />
+              </div>
             </div>
 
-            <div className="field">
-              <label className="label" htmlFor="rec-currency">
-                幣別
-              </label>
-              <select
-                id="rec-currency"
-                className="select"
-                value={currency}
-                onChange={(e) => setCurrency(e.target.value)}
-              >
-                {CURRENCIES.map((c) => (
-                  <option key={c.code} value={c.code}>
-                    {c.code} — {c.name}
-                  </option>
-                ))}
-              </select>
+            {/* Row 3: Payer + Currency + Amount on one row (matches 記一筆) */}
+            <div className="expense-row-3col">
+              <div className="field">
+                <label className="label" htmlFor="rec-payer">
+                  付款人
+                </label>
+                <select
+                  id="rec-payer"
+                  className="select"
+                  value={payerId}
+                  onChange={(e) => setPayerId(e.target.value)}
+                >
+                  {group.members.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {memberNameMap.get(m.id)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="field">
+                <label className="label" htmlFor="rec-currency">
+                  幣別
+                </label>
+                <select
+                  id="rec-currency"
+                  className="select num"
+                  value={currency}
+                  onChange={(e) => setCurrency(e.target.value)}
+                >
+                  {CURRENCIES.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.code}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="field">
+                <label className="label" htmlFor="rec-amount">
+                  金額
+                </label>
+                <input
+                  id="rec-amount"
+                  type="number"
+                  inputMode="decimal"
+                  step="any"
+                  min="0"
+                  className="input num"
+                  placeholder="0"
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                />
+              </div>
             </div>
 
+            {/* Row 4: Frequency segmented control */}
             <div className="field">
-              <label className="label" htmlFor="rec-category">
-                分類
-              </label>
-              <select
-                id="rec-category"
-                className="select"
-                value={category}
-                onChange={(e) => setCategory(e.target.value as ExpenseCategory)}
-              >
-                {(Object.keys(CATEGORIES) as ExpenseCategory[]).map((c) => (
-                  <option key={c} value={c}>
-                    {CATEGORIES[c].label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="field">
-              <label className="label" htmlFor="rec-payer">
-                固定代墊人
-              </label>
-              <select
-                id="rec-payer"
-                className="select"
-                value={payerId}
-                onChange={(e) => setPayerId(e.target.value)}
-              >
-                {group.members.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {memberNameMap.get(m.id)}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="field">
-              <label className="label" htmlFor="rec-freq">
-                週期頻率
-              </label>
-              <select
-                id="rec-freq"
-                className="select"
-                value={frequency}
-                onChange={(e) => setFrequency(e.target.value as RecurringFrequency)}
-              >
+              <label className="label">週期頻率</label>
+              <div className="segmented">
                 {(Object.keys(FREQUENCY_LABELS) as RecurringFrequency[]).map((f) => (
-                  <option key={f} value={f}>
+                  <button
+                    key={f}
+                    type="button"
+                    className={`segmented-btn ${frequency === f ? "active" : ""}`}
+                    onClick={() => setFrequency(f)}
+                  >
                     {FREQUENCY_LABELS[f]}
-                  </option>
+                  </button>
                 ))}
-              </select>
+              </div>
             </div>
 
+            {/* Row 5: Split type segmented control (matches 記一筆) */}
             <div className="field">
-              <label className="label" htmlFor="rec-date">
-                下次出帳日期
-              </label>
-              <input
-                id="rec-date"
-                type="date"
-                className="input num"
-                value={nextDueDate}
-                onChange={(e) => setNextDueDate(e.target.value)}
-              />
+              <label className="label">分攤方式</label>
+              <div className="segmented">
+                {RECURRING_SPLIT_TYPES.map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    className={`segmented-btn ${splitType === st ? "active" : ""}`}
+                    onClick={() => setSplitType(st)}
+                  >
+                    {SPLIT_TYPE_LABELS[st].label}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            <div className="field field-full">
-              <label className="label" htmlFor="rec-split-type">
-                分攤方式
-              </label>
-              <select
-                id="rec-split-type"
-                className="select"
-                value={splitType}
-                onChange={(e) => setSplitType(e.target.value as RecurringSplitType)}
-              >
-                <option value="equal">平均分攤（全體成員）</option>
-                <option value="percent">比例（% — 例如房租 55% / 45%）</option>
-                <option value="shares">份數 / 權重</option>
-                <option value="exact">指定固定金額</option>
-              </select>
-            </div>
-          </div>
-
-          {splitType !== "equal" && (
-            <div style={{ marginTop: 12 }}>
-              <span className="helper">
-                {splitType === "percent"
-                  ? "請輸入各成員百分比（總和須為 100）"
-                  : splitType === "shares"
-                    ? "請輸入各成員權重份數"
-                    : `請輸入各成員分攤金額（總和須等於 ${amount || 0}）`}
-              </span>
-              {group.members.map((m) => (
-                <div key={m.id} className="split-input-row" style={{ gridTemplateColumns: "1fr 130px" }}>
-                  <span>{memberNameMap.get(m.id)}</span>
-                  <input
-                    type="number"
-                    step="any"
-                    min="0"
-                    className="input num"
-                    placeholder="0"
-                    value={splitConfig[m.id] ?? ""}
-                    onChange={(e) =>
-                      setSplitConfig((prev) => ({ ...prev, [m.id]: e.target.value }))
+            {/* Row 6: Participants or split values (matches 記一筆) */}
+            {splitType === "equal" ? (
+              <div className="field">
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <span className="label">選擇分攤成員</span>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() =>
+                      setParticipantIds(
+                        participantIds.length === group.members.length ? [] : defaultMemberIds
+                      )
                     }
-                  />
+                  >
+                    {participantIds.length === group.members.length ? "取消全選" : "全選"}
+                  </button>
                 </div>
-              ))}
-            </div>
-          )}
-
-          <div style={{ marginTop: 16, display: "flex", justifyContent: "flex-end" }}>
-            <button type="submit" className="btn btn-primary" disabled={submitting}>
-              <Plus size={15} />
-              {submitting ? "新增中..." : "儲存固定開銷"}
-            </button>
+                <div className="chip-grid">
+                  {group.members.map((m) => {
+                    const selected = participantIds.includes(m.id);
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        className={`member-chip ${selected ? "selected" : ""}`}
+                        onClick={() => toggleParticipant(m.id)}
+                      >
+                        {selected && <Check size={13} />}
+                        <span>{memberNameMap.get(m.id)}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : (
+              <div className="field">
+                <span className="helper">
+                  {splitType === "percent"
+                    ? "各成員百分比（總和須為 100）"
+                    : splitType === "shares"
+                      ? "各成員權重份數"
+                      : `各成員固定金額（總和須等於 ${amount || 0}）`}
+                </span>
+                {group.members.map((m) => (
+                  <div
+                    key={m.id}
+                    className="split-input-row"
+                    style={{ gridTemplateColumns: "1fr 120px" }}
+                  >
+                    <span>{memberNameMap.get(m.id)}</span>
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      step="any"
+                      min="0"
+                      className="input num"
+                      placeholder="0"
+                      value={splitConfig[m.id] ?? ""}
+                      onChange={(e) =>
+                        setSplitConfig((prev) => ({ ...prev, [m.id]: e.target.value }))
+                      }
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </form>
       </section>
