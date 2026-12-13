@@ -23,13 +23,12 @@ import {
 import type { DirectMessage, Friend, SocialOverview, UserProfile } from "@/lib/types";
 
 interface FriendsChatModalProps {
-  currentUser: UserProfile | null;
+  currentUser: UserProfile;
   social: SocialOverview;
   initialFriendUserId?: string | null;
   realtimeTick: number;
   onSocialUpdated: (next: SocialOverview) => void;
   onRefreshSocial: () => Promise<void>;
-  onRequireAuth: () => void;
   onClose: () => void;
   onToast: (msg: string) => void;
 }
@@ -204,7 +203,6 @@ export function FriendsChatModal({
   realtimeTick,
   onSocialUpdated,
   onRefreshSocial,
-  onRequireAuth,
   onClose,
   onToast,
 }: FriendsChatModalProps) {
@@ -649,27 +647,8 @@ export function FriendsChatModal({
           </div>
         </div>
 
-        {/* Logged-out guard */}
-        {!currentUser ? (
-          <div className="empty-state" style={{ padding: "48px 24px" }}>
-            <MessageCircle size={36} color="var(--brand)" />
-            <h3>登入開啟好友與私訊</h3>
-            <button
-              type="button"
-              className="btn btn-primary"
-              style={{ marginTop: 14 }}
-              onClick={() => {
-                onClose();
-                onRequireAuth();
-              }}
-            >
-              登入 / 註冊
-            </button>
-          </div>
-        ) : (
-          <>
-            {/* Expandable Add Friend Bar */}
-            {showAddForm && (
+        {/* Expandable Add Friend Bar */}
+        {showAddForm && (
               <form className="chat-add-bar" onSubmit={handleSendFriendRequest}>
                 <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
                   <input
@@ -1291,8 +1270,6 @@ export function FriendsChatModal({
                 )}
               </div>
             </div>
-          </>
-        )}
 
         {/* iOS Message Action Sheet */}
         {activeActionMsg && currentUser && activeFriend && (

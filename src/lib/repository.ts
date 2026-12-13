@@ -41,15 +41,10 @@ function advanceDate(isoDate: string, frequency: RecurringFrequency): string {
   return d.toISOString().slice(0, 10);
 }
 
-export function ensureSeeded(): void {
-  // No demo data seeded — workspace starts completely clean for real users.
-}
-
 export function listGroupsForUser(user: {
   id: string;
   displayName: string;
 }): GroupSummary[] {
-  ensureSeeded();
   const db = getDb();
   const normalizedName = user.displayName.trim().toLowerCase();
   const rows = db
@@ -97,47 +92,7 @@ export function listGroupsForUser(user: {
   }));
 }
 
-export function listGroups(): GroupSummary[] {
-  ensureSeeded();
-  const db = getDb();
-  const rows = db
-    .prepare(
-      `
-      SELECT
-        g.id,
-        g.share_code,
-        g.name,
-        g.mode,
-        g.base_currency,
-        g.description,
-        g.created_at,
-        g.updated_at,
-        (SELECT COUNT(*) FROM members m WHERE m.group_id = g.id) AS member_count,
-        (SELECT COUNT(*) FROM expenses e WHERE e.group_id = g.id AND e.is_settlement = 0) AS expense_count,
-        COALESCE((SELECT SUM(e.base_amount) FROM expenses e WHERE e.group_id = g.id AND e.is_settlement = 0), 0) AS total_spent_base
-      FROM groups g
-      ORDER BY g.updated_at DESC
-    `
-    )
-    .all() as Array<Record<string, unknown>>;
-
-  return rows.map((r) => ({
-    id: String(r.id),
-    shareCode: String(r.share_code),
-    name: String(r.name),
-    mode: String(r.mode) as GroupMode,
-    baseCurrency: String(r.base_currency),
-    description: String(r.description),
-    memberCount: Number(r.member_count),
-    expenseCount: Number(r.expense_count),
-    totalSpentBase: Number(Number(r.total_spent_base).toFixed(2)),
-    createdAt: String(r.created_at),
-    updatedAt: String(r.updated_at),
-  }));
-}
-
 export function getGroupDetailByIdOrCode(idOrCode: string): GroupDetail | null {
-  ensureSeeded();
   const db = getDb();
   const gRow = db
     .prepare("SELECT * FROM groups WHERE id = ? OR UPPER(share_code) = UPPER(?)")

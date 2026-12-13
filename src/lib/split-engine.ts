@@ -47,8 +47,8 @@ export function allocateCentsByWeights(
     };
   });
 
-  let allocated = rawShares.reduce((sum, r) => sum + r.floored, 0);
-  let leftover = totalCents - allocated;
+  const allocated = rawShares.reduce((sum, r) => sum + r.floored, 0);
+  const leftover = totalCents - allocated;
 
   // Sort descending by remainder, breaking ties deterministically by original order
   const byRemainder = [...rawShares].sort((a, b) => {
@@ -95,7 +95,7 @@ export interface ComputeSplitsResult {
 export function computeExpenseSplits(input: ComputeSplitsInput): ComputeSplitsResult {
   const rate = input.exchangeRate > 0 ? input.exchangeRate : 1;
   let totalAmount = input.amount;
-  let normalizedItems: ExpenseItem[] = [];
+  const normalizedItems: ExpenseItem[] = [];
   const owedOriginalCents = new Map<string, number>();
   const shareValueMap = new Map<string, number>();
 

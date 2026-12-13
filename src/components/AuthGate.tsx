@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { BookOpen } from "lucide-react";
 import { applyThemeColor, loadSavedThemeColor } from "@/lib/themes";
@@ -14,6 +15,7 @@ interface AuthGateProps {
 }
 
 export function AuthGate({ inviteGroup }: AuthGateProps) {
+  const router = useRouter();
   const [mode, setMode] = useState<"login" | "register">(inviteGroup ? "register" : "login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -58,11 +60,13 @@ export function AuthGate({ inviteGroup }: AuthGateProps) {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({}),
         }).catch(() => {});
-        window.location.href = `/g/${inviteGroup.shareCode}`;
+        router.replace(`/g/${inviteGroup.shareCode}`);
+        router.refresh();
         return;
       }
 
-      window.location.href = "/";
+      router.replace("/");
+      router.refresh();
     } catch {
       setError("網路連線異常，請重試");
     } finally {

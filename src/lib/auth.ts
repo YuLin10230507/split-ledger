@@ -187,64 +187,6 @@ export function loginWithEmail(input: { email: string; password: string }): User
   return user;
 }
 
-export function upsertOAuthUser(input: {
-  provider: "google" | "apple";
-  providerSub: string;
-  email: string;
-  displayName: string;
-  avatarUrl?: string | null;
-}): UserProfile {
-  const db = getDb();
-  const email = input.email.trim().toLowerCase();
-  const existing = db
-    .prepare(
-      "SELECT * FROM users WHERE (provider = ? AND provider_sub = ?) OR LOWER(email) = ?"
-    )
-    .get(input.provider, input.providerSub, email) as Record<string, unknown> | undefined;
-
-  const now = new Date().toISOString();
-  if (existing) {
-    db.prepare(
-      `UPDATE users SET provider_sub = COALESCE(provider_sub, ?), avatar_url = COALESCE(avatar_url, ?), updated_at = ? WHERE id = ?`
-    ).run(input.providerSub, input.avatarUrl ?? null, now, String(existing.id));
-    const updated = db.prepare("SELECT * FROM users WHERE id = ?").get(String(existing.id)) as Record<
-      string,
-      unknown
-    >;
-    return rowToUser(updated);
-  }
-
-  const countRow = db.prepare("SELECT COUNT(*) as c FROM users").get() as { c: number };
-  const id = crypto.randomUUID();
-  const color = AVATAR_PALETTE[countRow.c % AVATAR_PALETTE.length];
-  let handle = normalizeHandle(undefined, email.split("@")[0]);
-  if (db.prepare("SELECT id FROM users WHERE LOWER(handle) = LOWER(?)").get(handle)) {
-    handle = `${handle}_${crypto.randomBytes(2).toString("hex")}`;
-  }
-
-  db.prepare(
-    `INSERT INTO users (
-      id, email, password_hash, provider, provider_sub, display_name, handle,
-      avatar_url, avatar_color, payment_note, default_currency, theme_hex, created_at, updated_at
-    ) VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, '', 'TWD', ?, ?, ?)`
-  ).run(
-    id,
-    email,
-    input.provider,
-    input.providerSub,
-    input.displayName.trim() || email.split("@")[0],
-    handle,
-    input.avatarUrl ?? null,
-    color,
-    DEFAULT_THEME_HEX,
-    now,
-    now
-  );
-
-  const row = db.prepare("SELECT * FROM users WHERE id = ?").get(id) as Record<string, unknown>;
-  return rowToUser(row);
-}
-
 export function updateUserProfile(
   userId: string,
   input: {
@@ -283,7 +225,7 @@ export function updateUserProfile(
   }
 
   // Guard avatar data URL size (max 450 KB)
-  let nextAvatarUrl = input.avatarUrl !== undefined ? input.avatarUrl : existing.avatarUrl;
+  const nextAvatarUrl = input.avatarUrl !== undefined ? input.avatarUrl : existing.avatarUrl;
   if (nextAvatarUrl && nextAvatarUrl.length > 460000) {
     throw new Error("頭像圖片過大，請選擇較小的圖片");
   }

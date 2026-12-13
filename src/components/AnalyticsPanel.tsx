@@ -29,14 +29,15 @@ export function AnalyticsPanel({ group, currentUser, analytics }: AnalyticsPanel
   // Donut chart geometry
   const radius = 72;
   const circumference = 2 * Math.PI * radius;
-  let cumulativePct = 0;
-  const donutSegments = analytics.byCategory.map((cat) => {
-    const startPct = cumulativePct;
-    cumulativePct += cat.percentage;
+  const donutSegments = analytics.byCategory.reduce<
+    Array<(typeof analytics.byCategory)[number] & { dashLen: number; dashOffset: number; endPct: number }>
+  >((acc, cat) => {
+    const startPct = acc.length > 0 ? acc[acc.length - 1].endPct : 0;
     const dashLen = (cat.percentage / 100) * circumference;
     const dashOffset = -(startPct / 100) * circumference;
-    return { ...cat, dashLen, dashOffset };
-  });
+    acc.push({ ...cat, dashLen, dashOffset, endPct: startPct + cat.percentage });
+    return acc;
+  }, []);
 
   const activeCategory = hoveredCat
     ? analytics.byCategory.find((c) => c.category === hoveredCat)

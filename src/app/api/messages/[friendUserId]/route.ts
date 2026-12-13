@@ -61,21 +61,3 @@ export async function POST(request: Request, context: RouteContext) {
     return apiError(err, 400);
   }
 }
-
-export async function PATCH(_request: Request, context: RouteContext) {
-  try {
-    const user = await getCurrentUser();
-    if (!user) {
-      return NextResponse.json({ error: "請先登入帳號" }, { status: 401 });
-    }
-    const { friendUserId } = await context.params;
-    const marked = markConversationRead(user.id, friendUserId);
-    if (marked > 0) {
-      realtimeHub.broadcastUser(friendUserId, "dm_read", { readerId: user.id });
-      realtimeHub.broadcastUser(user.id, "dm_sync", { friendUserId });
-    }
-    return NextResponse.json({ marked });
-  } catch (err) {
-    return apiError(err, 400);
-  }
-}

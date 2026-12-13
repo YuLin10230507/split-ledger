@@ -6,10 +6,9 @@ import { CURRENCIES, GROUP_MODES } from "@/lib/constants";
 import type { Friend, GroupMode, SocialOverview, UserProfile } from "@/lib/types";
 
 interface GroupModalProps {
-  currentUser: UserProfile | null;
+  currentUser: UserProfile;
   friends: Friend[];
   onSocialUpdated: (next: SocialOverview) => void;
-  onRequireAuth: () => void;
   onClose: () => void;
   onCreated: (groupId: string, openInviteSheet?: boolean) => void;
 }
@@ -18,13 +17,12 @@ export function GroupModal({
   currentUser,
   friends,
   onSocialUpdated,
-  onRequireAuth,
   onClose,
   onCreated,
 }: GroupModalProps) {
   const [name, setName] = useState("");
   const [mode, setMode] = useState<GroupMode>("dining");
-  const [baseCurrency, setBaseCurrency] = useState(currentUser?.defaultCurrency || "TWD");
+  const [baseCurrency, setBaseCurrency] = useState(currentUser.defaultCurrency || "TWD");
   const [description, setDescription] = useState("");
 
   // Personal friend picker state
@@ -300,20 +298,7 @@ export function GroupModal({
                 </div>
               )}
 
-              {!currentUser ? (
-                <div
-                  className="preview-strip"
-                  style={{ textAlign: "center", padding: "14px", color: "var(--ink-muted)", alignItems: "center" }}
-                >
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={onRequireAuth}
-                  >
-                    登入從好友名單選取
-                  </button>
-                </div>
-              ) : friends.length === 0 ? (
+              {friends.length === 0 ? (
                 <div
                   className="preview-strip"
                   style={{ textAlign: "center", padding: "14px", color: "var(--ink-muted)" }}

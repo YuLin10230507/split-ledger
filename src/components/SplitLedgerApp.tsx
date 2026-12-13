@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeftRight,
@@ -16,7 +17,6 @@ import {
   Settings,
   Share2,
   Trash2,
-  User,
   X,
 } from "lucide-react";
 import {
@@ -39,7 +39,6 @@ import type {
   UserProfile,
 } from "@/lib/types";
 import { AnalyticsPanel } from "./AnalyticsPanel";
-import { AuthModal } from "./AuthModal";
 import { ExpenseModal } from "./ExpenseModal";
 import { FriendsChatModal } from "./FriendsChatModal";
 import { GroupModal } from "./GroupModal";
@@ -77,6 +76,7 @@ export function SplitLedgerApp({
   initialGroups,
   initialPayload,
 }: SplitLedgerAppProps) {
+  const router = useRouter();
   const [groups, setGroups] = useState<GroupSummary[]>(initialGroups);
   const [payload, setPayload] = useState<GroupPayload | null>(initialPayload);
   const [activeTab, setActiveTab] = useState<ActiveTab>("expenses");
@@ -90,7 +90,6 @@ export function SplitLedgerApp({
   const [socialRealtimeTick, setSocialRealtimeTick] = useState(0);
   const showFriendsModalRef = useRef(false);
 
-  const [showAuthModal, setShowAuthModal] = useState(false);
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [showGroupModal, setShowGroupModal] = useState(false);
   const [showExpenseModal, setShowExpenseModal] = useState(false);
@@ -475,17 +474,15 @@ export function SplitLedgerApp({
           <button
             type="button"
             className="ios-circle-btn"
-            onClick={() => (currentUser ? setShowProfileModal(true) : setShowAuthModal(true))}
-            aria-label={currentUser ? "個人檔案" : "登入帳號"}
+            onClick={() => setShowProfileModal(true)}
+            aria-label="個人檔案"
             style={{ overflow: "hidden", padding: 0 }}
           >
-            {currentUser?.avatarUrl ? (
+            {currentUser.avatarUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={currentUser.avatarUrl} alt={currentUser.displayName} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-            ) : currentUser ? (
-              <span style={{ fontWeight: 700, fontSize: 13 }}>{currentUser.displayName.slice(0, 1)}</span>
             ) : (
-              <User size={17} />
+              <span style={{ fontWeight: 700, fontSize: 13 }}>{currentUser.displayName.slice(0, 1)}</span>
             )}
           </button>
           <button
@@ -542,34 +539,28 @@ export function SplitLedgerApp({
               alignItems: "center",
               gap: 10,
             }}
-            onClick={() => (currentUser ? setShowProfileModal(true) : setShowAuthModal(true))}
+            onClick={() => setShowProfileModal(true)}
           >
             <span
               className="avatar"
               style={{
-                background: currentUser ? currentUser.avatarColor : "var(--bg-subtle)",
-                color: currentUser ? "#fff" : "var(--ink-secondary)",
+                background: currentUser.avatarColor,
+                color: "#fff",
                 overflow: "hidden",
               }}
             >
-              {currentUser?.avatarUrl ? (
+              {currentUser.avatarUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={currentUser.avatarUrl} alt={currentUser.displayName} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-              ) : currentUser ? (
-                currentUser.displayName.slice(0, 1)
               ) : (
-                <User size={15} />
+                currentUser.displayName.slice(0, 1)
               )}
             </span>
             <div style={{ minWidth: 0, flex: 1 }}>
-              <div className="group-item-name">
-                {currentUser ? currentUser.displayName : "登入 / 註冊"}
+              <div className="group-item-name">{currentUser.displayName}</div>
+              <div style={{ fontSize: 12, color: "var(--ink-muted)" }} className="num">
+                {currentUser.handle}
               </div>
-              {currentUser && (
-                <div style={{ fontSize: 12, color: "var(--ink-muted)" }} className="num">
-                  {currentUser.handle}
-                </div>
-              )}
             </div>
           </button>
 
@@ -1165,7 +1156,6 @@ export function SplitLedgerApp({
                   social={activeSocial}
                   onSocialUpdated={setSocial}
                   onOpenChat={openFriendsChat}
-                  onRequireAuth={() => setShowAuthModal(true)}
                   onUpdated={handlePayloadUpdated}
                   onDeleted={async () => {
                     const res = await fetch("/api/groups", { cache: "no-store" });
@@ -1259,10 +1249,6 @@ export function SplitLedgerApp({
           currentUser={currentUser}
           friends={activeSocial.friends}
           onSocialUpdated={setSocial}
-          onRequireAuth={() => {
-            setShowGroupModal(false);
-            setShowAuthModal(true);
-          }}
           onClose={() => setShowGroupModal(false)}
           onCreated={async (newGroupId, openInvite) => {
             setShowGroupModal(false);
@@ -1286,7 +1272,6 @@ export function SplitLedgerApp({
           realtimeTick={socialRealtimeTick}
           onSocialUpdated={setSocial}
           onRefreshSocial={refreshSocial}
-          onRequireAuth={() => setShowAuthModal(true)}
           onClose={() => {
             setShowFriendsModal(false);
             setChatTargetUserId(null);
@@ -1394,23 +1379,6 @@ export function SplitLedgerApp({
         />
       )}
 
-      {/* Auth Modal */}
-      {showAuthModal && (
-        <AuthModal
-          onClose={() => setShowAuthModal(false)}
-          onAuthenticated={async (user) => {
-            setCurrentUser(user);
-            if (user.themeHex) applyThemeColor(user.themeHex);
-            setShowAuthModal(false);
-            await refreshGroupList();
-            if (activeGroupId) {
-              await loadGroup(activeGroupId, false);
-            }
-            showToast(`歡迎，${user.displayName}`);
-          }}
-        />
-      )}
-
       {/* Profile Modal (Avatar Upload, Handle, Payment Info, Account Deletion) */}
       {showProfileModal && (
         <ProfileModal
@@ -1422,7 +1390,8 @@ export function SplitLedgerApp({
             if (activeGroupId) loadGroup(activeGroupId, false);
           }}
           onLoggedOut={() => {
-            window.location.href = "/";
+            router.replace("/");
+            router.refresh();
           }}
           onToast={showToast}
         />

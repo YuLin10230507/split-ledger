@@ -225,9 +225,7 @@ export function ProfileModal({
                   </button>
                 )}
               </div>
-              <span className="helper num">
-                {user.email}（{user.provider === "apple" ? "Apple 帳號" : user.provider === "google" ? "Google 帳號" : "Email 帳號"}）
-              </span>
+              <span className="helper num">{user.email}（Email 帳號）</span>
             </div>
 
             <div className="form-grid">

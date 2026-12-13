@@ -29,7 +29,7 @@ export interface Member {
 export interface UserProfile {
   id: string;
   email: string;
-  provider: "email" | "google" | "apple";
+  provider: "email";
   displayName: string;
   handle: string;
   avatarUrl: string | null;

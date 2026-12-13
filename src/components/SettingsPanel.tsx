@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   Check,
   Copy,
@@ -25,7 +25,6 @@ import {
 import {
   applyThemeColor,
   DEFAULT_THEME_HEX,
-  loadSavedThemeColor,
   THEME_PRESETS,
 } from "@/lib/themes";
 import type { Friend, GroupDetail, GroupMode, SocialOverview, UserProfile } from "@/lib/types";
@@ -33,11 +32,10 @@ import type { Friend, GroupDetail, GroupMode, SocialOverview, UserProfile } from
 interface SettingsPanelProps {
   group: GroupDetail;
   shareUrl: string;
-  currentUser: UserProfile | null;
+  currentUser: UserProfile;
   social: SocialOverview;
   onSocialUpdated: (next: SocialOverview) => void;
   onOpenChat: (friendUserId?: string | null) => void;
-  onRequireAuth: () => void;
   onUpdated: (payload: unknown) => void;
   onDeleted: () => void;
   onToast: (msg: string) => void;
@@ -50,7 +48,6 @@ export function SettingsPanel({
   social,
   onSocialUpdated,
   onOpenChat,
-  onRequireAuth,
   onUpdated,
   onDeleted,
   onToast,
@@ -70,7 +67,7 @@ export function SettingsPanel({
   const [friendQuery, setFriendQuery] = useState("");
   const [addingFriend, setAddingFriend] = useState(false);
 
-  const [themeHex, setThemeHex] = useState<string>(DEFAULT_THEME_HEX);
+  const [themeHex, setThemeHex] = useState<string>(currentUser.themeHex || DEFAULT_THEME_HEX);
 
   const [rateCurrency, setRateCurrency] = useState(
     group.baseCurrency === "JPY" ? "TWD" : "JPY"
@@ -87,10 +84,6 @@ export function SettingsPanel({
   );
   const [savingRate, setSavingRate] = useState(false);
   const [confirmingDeleteGroup, setConfirmingDeleteGroup] = useState(false);
-
-  useEffect(() => {
-    setThemeHex(loadSavedThemeColor());
-  }, []);
 
   const handleSelectTheme = (hex: string) => {
     setThemeHex(hex);
@@ -789,18 +782,10 @@ export function SettingsPanel({
             )}
           </div>
           <div className="surface-body">
-            {!currentUser ? (
-              <div className="empty-state" style={{ padding: "18px 10px" }}>
-                <button type="button" className="btn btn-primary btn-sm" onClick={onRequireAuth}>
-                  登入管理好友
-                </button>
-              </div>
-            ) : (
-              <>
-                <form
-                  onSubmit={handleAddFriend}
-                  style={{ display: "flex", gap: 8, marginBottom: 14 }}
-                >
+            <form
+              onSubmit={handleAddFriend}
+              style={{ display: "flex", gap: 8, marginBottom: 14 }}
+            >
                   <input
                     className="input"
                     placeholder="輸入 @ID 或 Email..."
@@ -985,8 +970,6 @@ export function SettingsPanel({
                     );
                   })
                 )}
-              </>
-            )}
           </div>
         </section>
       </div>
