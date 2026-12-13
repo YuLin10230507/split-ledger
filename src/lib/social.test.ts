@@ -17,10 +17,12 @@ import {
   getSocialOverview,
   listDirectMessages,
   markConversationRead,
+  recallDirectMessage,
   removeFriendship,
   respondToFriendRequest,
   sendDirectMessage,
   sendFriendRequest,
+  toggleDirectMessageReaction,
 } from "./social";
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "split-ledger-social-test-"));
@@ -284,5 +286,76 @@ describe("per-user friendships and direct messaging", () => {
       avatarColor: outsider.avatarColor,
     });
     expect(listGroupsForUser(outsider).some((g) => g.id === group.id)).toBe(true);
+  });
+
+  it("supports photo messages, reply quotes, emoji reactions, and recalling messages", () => {
+    const u1 = registerWithEmail({
+      email: "chat1@example.com",
+      password: "password123",
+      displayName: "小霖",
+      handle: "@lin_chat",
+    });
+    const u2 = registerWithEmail({
+      email: "chat2@example.com",
+      password: "password123",
+      displayName: "小萱",
+      handle: "@hsuan_chat",
+    });
+
+    const req = sendFriendRequest(u1.id, "@hsuan_chat");
+    respondToFriendRequest(u2.id, req.friendshipId, "accept");
+
+    const tinyPng = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+
+    // Rejects invalid image data URL
+    expect(() =>
+      sendDirectMessage(u1.id, u2.id, "", { imageUrl: "javascript:alert(1)" })
+    ).toThrow(/不支援/);
+
+    // Sends photo-only message
+    const photoMsg = sendDirectMessage(u1.id, u2.id, "", { imageUrl: tinyPng });
+    expect(photoMsg.imageUrl).toBe(tinyPng);
+    expect(photoMsg.body).toBe("");
+    expect(photoMsg.recalledAt).toBeNull();
+    expect(getSocialOverview(u2.id).totalUnreadMessages).toBe(1);
+
+    // Reply quoting the photo message
+    const replyMsg = sendDirectMessage(u2.id, u1.id, "收據看到了！", {
+      replyToId: photoMsg.id,
+    });
+    expect(replyMsg.replyToId).toBe(photoMsg.id);
+
+    // Emoji reactions: add, switch, and toggle off
+    const reacted1 = toggleDirectMessageReaction(u2.id, u1.id, photoMsg.id, "👍");
+    expect(reacted1.reactions[u2.id]).toBe("👍");
+    const reacted2 = toggleDirectMessageReaction(u2.id, u1.id, photoMsg.id, "❤️");
+    expect(reacted2.reactions[u2.id]).toBe("❤️");
+    const reacted3 = toggleDirectMessageReaction(u1.id, u2.id, photoMsg.id, "❤️");
+    expect(reacted3.reactions).toEqual({ [u2.id]: "❤️", [u1.id]: "❤️" });
+    const reacted4 = toggleDirectMessageReaction(u2.id, u1.id, photoMsg.id, "❤️");
+    expect(reacted4.reactions).toEqual({ [u1.id]: "❤️" });
+
+    // Non-sender cannot recall another user's message
+    expect(() => recallDirectMessage(u2.id, u1.id, photoMsg.id)).toThrow(/權限/);
+
+    // Sender recalls the photo message -> clears body, imageUrl, reactions, and unread count
+    const recalled = recallDirectMessage(u1.id, u2.id, photoMsg.id);
+    expect(recalled.recalledAt).not.toBeNull();
+    expect(recalled.body).toBe("");
+    expect(recalled.imageUrl).toBeNull();
+    expect(recalled.reactions).toEqual({});
+
+    // Unread count for u2 drops to 0 since the unread message was recalled
+    expect(getSocialOverview(u2.id).totalUnreadMessages).toBe(0);
+
+    // Cannot react to a recalled message
+    expect(() => toggleDirectMessageReaction(u2.id, u1.id, photoMsg.id, "👍")).toThrow(/已收回/);
+
+    // Thread preserves recalled record with wiped content
+    const thread = listDirectMessages(u2.id, u1.id);
+    expect(thread).toHaveLength(2);
+    expect(thread[0].recalledAt).not.toBeNull();
+    expect(thread[0].imageUrl).toBeNull();
+    expect(thread[1].replyToId).toBe(photoMsg.id);
   });
 });

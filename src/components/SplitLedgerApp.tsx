@@ -184,7 +184,11 @@ export function SplitLedgerApp({
         try {
           const parsed = JSON.parse((event as MessageEvent).data);
           if (parsed.type === "dm_received" && parsed.meta?.fromName) {
-            showToast(`收到來自 ${parsed.meta.fromName} 的新私訊`);
+            showToast(
+              parsed.meta?.hasImage
+                ? `收到來自 ${parsed.meta.fromName} 的新照片`
+                : `收到來自 ${parsed.meta.fromName} 的新私訊`
+            );
           } else if (parsed.type === "friend_request" && parsed.meta?.fromName) {
             showToast(`${parsed.meta.fromName} 向你送出了好友邀請`);
           } else if (parsed.type === "friend_accepted" && parsed.meta?.byName) {

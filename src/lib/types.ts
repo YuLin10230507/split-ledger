@@ -45,6 +45,10 @@ export interface DirectMessage {
   senderId: string;
   recipientId: string;
   body: string;
+  imageUrl: string | null;
+  replyToId: string | null;
+  reactions: Record<string, string>;
+  recalledAt: string | null;
   readAt: string | null;
   createdAt: string;
 }

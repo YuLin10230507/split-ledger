@@ -153,6 +153,10 @@ function initSchema(db: DatabaseSync): void {
       sender_id TEXT NOT NULL,
       recipient_id TEXT NOT NULL,
       body TEXT NOT NULL,
+      image_url TEXT,
+      reply_to_id TEXT,
+      reactions_json TEXT NOT NULL DEFAULT '{}',
+      recalled_at TEXT,
       read_at TEXT,
       created_at TEXT NOT NULL,
       FOREIGN KEY (sender_id) REFERENCES users(id) ON DELETE CASCADE,
@@ -179,6 +183,21 @@ function initSchema(db: DatabaseSync): void {
   }
   if (!colNames.has("avatar_url")) {
     db.exec("ALTER TABLE members ADD COLUMN avatar_url TEXT");
+  }
+
+  const dmCols = db.prepare("PRAGMA table_info(direct_messages)").all() as Array<{ name: string }>;
+  const dmColNames = new Set(dmCols.map((c) => c.name));
+  if (!dmColNames.has("image_url")) {
+    db.exec("ALTER TABLE direct_messages ADD COLUMN image_url TEXT");
+  }
+  if (!dmColNames.has("reply_to_id")) {
+    db.exec("ALTER TABLE direct_messages ADD COLUMN reply_to_id TEXT");
+  }
+  if (!dmColNames.has("reactions_json")) {
+    db.exec("ALTER TABLE direct_messages ADD COLUMN reactions_json TEXT NOT NULL DEFAULT '{}'");
+  }
+  if (!dmColNames.has("recalled_at")) {
+    db.exec("ALTER TABLE direct_messages ADD COLUMN recalled_at TEXT");
   }
 
   // Clean up legacy seeded demo friends from earlier versions without touching real user data

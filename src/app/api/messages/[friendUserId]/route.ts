@@ -40,16 +40,20 @@ export async function POST(request: Request, context: RouteContext) {
     }
     const { friendUserId } = await context.params;
     const body = await request.json();
-    const message = sendDirectMessage(user.id, friendUserId, String(body.body ?? ""));
+    const message = sendDirectMessage(user.id, friendUserId, String(body.body ?? ""), {
+      imageUrl: typeof body.imageUrl === "string" ? body.imageUrl : null,
+      replyToId: typeof body.replyToId === "string" ? body.replyToId : null,
+    });
 
     realtimeHub.broadcastUser(friendUserId, "dm_received", {
       fromUserId: user.id,
       fromName: user.displayName,
-      message,
+      messageId: message.id,
+      hasImage: Boolean(message.imageUrl),
     });
     realtimeHub.broadcastUser(user.id, "dm_sent", {
       friendUserId,
-      message,
+      messageId: message.id,
     });
 
     return NextResponse.json({ message }, { status: 201 });

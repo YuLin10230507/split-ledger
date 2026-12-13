@@ -3,13 +3,36 @@ import { getDb, runInTransaction } from "./db";
 import type { DirectMessage, Friend, FriendRequest, SocialOverview } from "./types";
 
 const MAX_MESSAGE_LENGTH = 2000;
+const MAX_IMAGE_DATA_URL_LENGTH = 2_500_000;
+const VALID_IMAGE_DATA_URL_RE = /^data:image\/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=\s]+$/i;
+
+function parseReactionsJson(raw: unknown): Record<string, string> {
+  if (!raw || typeof raw !== "string") return {};
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const result: Record<string, string> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (typeof v === "string" && v.trim()) {
+        result[k] = v.trim();
+      }
+    }
+    return result;
+  } catch {
+    return {};
+  }
+}
 
 function rowToDirectMessage(row: Record<string, unknown>): DirectMessage {
   return {
     id: String(row.id),
     senderId: String(row.sender_id),
     recipientId: String(row.recipient_id),
-    body: String(row.body),
+    body: String(row.body ?? ""),
+    imageUrl: row.image_url ? String(row.image_url) : null,
+    replyToId: row.reply_to_id ? String(row.reply_to_id) : null,
+    reactions: parseReactionsJson(row.reactions_json),
+    recalledAt: row.recalled_at ? String(row.recalled_at) : null,
     readAt: row.read_at ? String(row.read_at) : null,
     createdAt: String(row.created_at),
   };
@@ -68,7 +91,7 @@ export function getSocialOverview(currentUserId: string): SocialOverview {
     .prepare(
       `SELECT sender_id, COUNT(*) AS cnt
        FROM direct_messages
-       WHERE recipient_id = ? AND read_at IS NULL
+       WHERE recipient_id = ? AND read_at IS NULL AND recalled_at IS NULL
        GROUP BY sender_id`
     )
     .all(currentUserId) as Array<{ sender_id: string; cnt: number }>;
@@ -79,7 +102,18 @@ export function getSocialOverview(currentUserId: string): SocialOverview {
   }
 
   const lastMessageStmt = db.prepare(
-    `SELECT * FROM direct_messages
+    `SELECT
+       id,
+       sender_id,
+       recipient_id,
+       body,
+       CASE WHEN image_url IS NOT NULL AND image_url != '' THEN '1' ELSE NULL END AS image_url,
+       reply_to_id,
+       reactions_json,
+       recalled_at,
+       read_at,
+       created_at
+     FROM direct_messages
      WHERE (sender_id = ? AND recipient_id = ?) OR (sender_id = ? AND recipient_id = ?)
      ORDER BY created_at DESC, rowid DESC
      LIMIT 1`
@@ -359,28 +393,62 @@ export function listDirectMessages(
 export function sendDirectMessage(
   currentUserId: string,
   friendUserId: string,
-  rawBody: string
+  rawBody: string,
+  options?: {
+    imageUrl?: string | null;
+    replyToId?: string | null;
+  }
 ): DirectMessage {
   if (!areUsersFriends(currentUserId, friendUserId)) {
     throw new Error("成為好友後即可傳送私訊");
   }
   const body = rawBody.trim();
-  if (!body) {
-    throw new Error("請輸入訊息內容");
+  const rawImage = typeof options?.imageUrl === "string" ? options.imageUrl.trim() : "";
+  const imageUrl = rawImage || null;
+
+  if (!body && !imageUrl) {
+    throw new Error("請輸入訊息內容或選擇照片");
   }
   if (body.length > MAX_MESSAGE_LENGTH) {
     throw new Error(`單則訊息最多 ${MAX_MESSAGE_LENGTH} 字元`);
   }
+  if (imageUrl) {
+    if (imageUrl.length > MAX_IMAGE_DATA_URL_LENGTH) {
+      throw new Error("照片檔案過大，請重新選擇或壓縮後再試");
+    }
+    if (!VALID_IMAGE_DATA_URL_RE.test(imageUrl)) {
+      throw new Error("不支援的圖片格式，請使用 JPG、PNG、WebP 或 GIF");
+    }
+  }
 
   const db = getDb();
+  let replyToId: string | null = null;
+  if (options?.replyToId && options.replyToId.trim()) {
+    const candidateId = options.replyToId.trim();
+    const refRow = db
+      .prepare(
+        `SELECT id FROM direct_messages
+         WHERE id = ?
+           AND ((sender_id = ? AND recipient_id = ?) OR (sender_id = ? AND recipient_id = ?))
+         LIMIT 1`
+      )
+      .get(candidateId, currentUserId, friendUserId, friendUserId, currentUserId) as
+      | { id: string }
+      | undefined;
+    if (refRow) {
+      replyToId = refRow.id;
+    }
+  }
+
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
 
   runInTransaction(db, () => {
     db.prepare(
-      `INSERT INTO direct_messages (id, sender_id, recipient_id, body, read_at, created_at)
-       VALUES (?, ?, ?, ?, NULL, ?)`
-    ).run(id, currentUserId, friendUserId, body, now);
+      `INSERT INTO direct_messages (
+         id, sender_id, recipient_id, body, image_url, reply_to_id, reactions_json, recalled_at, read_at, created_at
+       ) VALUES (?, ?, ?, ?, ?, ?, '{}', NULL, NULL, ?)`
+    ).run(id, currentUserId, friendUserId, body, imageUrl, replyToId, now);
 
     db.prepare(
       `UPDATE friendships SET updated_at = ?
@@ -394,9 +462,99 @@ export function sendDirectMessage(
     senderId: currentUserId,
     recipientId: friendUserId,
     body,
+    imageUrl,
+    replyToId,
+    reactions: {},
+    recalledAt: null,
     readAt: null,
     createdAt: now,
   };
+}
+
+export function recallDirectMessage(
+  currentUserId: string,
+  friendUserId: string,
+  messageId: string
+): DirectMessage {
+  const db = getDb();
+  const row = db
+    .prepare(
+      `SELECT * FROM direct_messages
+       WHERE id = ? AND sender_id = ? AND recipient_id = ?
+       LIMIT 1`
+    )
+    .get(messageId, currentUserId, friendUserId) as Record<string, unknown> | undefined;
+
+  if (!row) {
+    throw new Error("找不到此訊息，或你沒有權限收回");
+  }
+
+  if (row.recalled_at) {
+    return rowToDirectMessage(row);
+  }
+
+  const now = new Date().toISOString();
+  db.prepare(
+    `UPDATE direct_messages
+     SET body = '', image_url = NULL, reactions_json = '{}', recalled_at = ?
+     WHERE id = ? AND sender_id = ?`
+  ).run(now, messageId, currentUserId);
+
+  const updated = db
+    .prepare("SELECT * FROM direct_messages WHERE id = ?")
+    .get(messageId) as Record<string, unknown>;
+  return rowToDirectMessage(updated);
+}
+
+export function toggleDirectMessageReaction(
+  currentUserId: string,
+  friendUserId: string,
+  messageId: string,
+  rawEmoji: string
+): DirectMessage {
+  if (!areUsersFriends(currentUserId, friendUserId)) {
+    throw new Error("成為好友後即可互動回應");
+  }
+  const emoji = rawEmoji.trim();
+  if (!emoji || emoji.length > 8) {
+    throw new Error("無效的表情符號");
+  }
+
+  const db = getDb();
+  const row = db
+    .prepare(
+      `SELECT * FROM direct_messages
+       WHERE id = ?
+         AND ((sender_id = ? AND recipient_id = ?) OR (sender_id = ? AND recipient_id = ?))
+       LIMIT 1`
+    )
+    .get(messageId, currentUserId, friendUserId, friendUserId, currentUserId) as
+    | Record<string, unknown>
+    | undefined;
+
+  if (!row) {
+    throw new Error("找不到此訊息");
+  }
+  if (row.recalled_at) {
+    throw new Error("已收回的訊息無法加上表情回應");
+  }
+
+  const reactions = parseReactionsJson(row.reactions_json);
+  if (reactions[currentUserId] === emoji) {
+    delete reactions[currentUserId];
+  } else {
+    reactions[currentUserId] = emoji;
+  }
+
+  db.prepare("UPDATE direct_messages SET reactions_json = ? WHERE id = ?").run(
+    JSON.stringify(reactions),
+    messageId
+  );
+
+  const updated = db
+    .prepare("SELECT * FROM direct_messages WHERE id = ?")
+    .get(messageId) as Record<string, unknown>;
+  return rowToDirectMessage(updated);
 }
 
 export function markConversationRead(currentUserId: string, friendUserId: string): number {
@@ -406,7 +564,7 @@ export function markConversationRead(currentUserId: string, friendUserId: string
     .prepare(
       `UPDATE direct_messages
        SET read_at = ?
-       WHERE sender_id = ? AND recipient_id = ? AND read_at IS NULL`
+       WHERE sender_id = ? AND recipient_id = ? AND read_at IS NULL AND recalled_at IS NULL`
     )
     .run(now, friendUserId, currentUserId);
   return Number(result.changes ?? 0);
