@@ -7,7 +7,6 @@ import {
   Edit3,
   Link2,
   MessageCircle,
-  Palette,
   Plus,
   RefreshCw,
   Save,
@@ -22,11 +21,6 @@ import {
   GROUP_MODES,
   isCurrentUserMember,
 } from "@/lib/constants";
-import {
-  applyThemeColor,
-  DEFAULT_THEME_HEX,
-  THEME_PRESETS,
-} from "@/lib/themes";
 import type { Friend, GroupDetail, GroupMode, SocialOverview, UserProfile } from "@/lib/types";
 
 interface SettingsPanelProps {
@@ -67,8 +61,6 @@ export function SettingsPanel({
   const [friendQuery, setFriendQuery] = useState("");
   const [addingFriend, setAddingFriend] = useState(false);
 
-  const [themeHex, setThemeHex] = useState<string>(currentUser.themeHex || DEFAULT_THEME_HEX);
-
   const [rateCurrency, setRateCurrency] = useState(
     group.baseCurrency === "JPY" ? "TWD" : "JPY"
   );
@@ -84,12 +76,6 @@ export function SettingsPanel({
   );
   const [savingRate, setSavingRate] = useState(false);
   const [confirmingDeleteGroup, setConfirmingDeleteGroup] = useState(false);
-
-  const handleSelectTheme = (hex: string) => {
-    setThemeHex(hex);
-    applyThemeColor(hex);
-    onToast("已套用新的主題色");
-  };
 
   const handleSaveMeta = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -309,67 +295,6 @@ export function SettingsPanel({
   return (
     <div className="two-col-grid">
       <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-        {/* Theme Color Customizer */}
-        <section className="surface">
-          <div className="surface-header">
-            <h2 className="surface-title" style={{ display: "flex", alignItems: "center", gap: 7 }}>
-              <Palette size={17} />
-              主題色
-            </h2>
-          </div>
-          <div className="surface-body">
-            <div className="chip-grid" style={{ gap: 10 }}>
-              {THEME_PRESETS.map((preset) => {
-                const active = themeHex.toLowerCase() === preset.hex.toLowerCase();
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    className={`member-chip ${active ? "selected" : ""}`}
-                    onClick={() => handleSelectTheme(preset.hex)}
-                  >
-                    <span
-                      style={{
-                        width: 16,
-                        height: 16,
-                        borderRadius: "50%",
-                        background: preset.hex,
-                        display: "inline-grid",
-                        placeItems: "center",
-                        color: "#fff",
-                      }}
-                    >
-                      {active && <Check size={10} />}
-                    </span>
-                    {preset.name}
-                  </button>
-                );
-              })}
-
-              <label
-                className="member-chip"
-                style={{ cursor: "pointer" }}
-                title="自訂主題色"
-              >
-                <input
-                  type="color"
-                  value={themeHex}
-                  onChange={(e) => handleSelectTheme(e.target.value)}
-                  style={{
-                    width: 18,
-                    height: 18,
-                    border: "none",
-                    padding: 0,
-                    background: "transparent",
-                    cursor: "pointer",
-                  }}
-                />
-                <span>自訂色</span>
-              </label>
-            </div>
-          </div>
-        </section>
-
         {/* Group Info */}
         <section className="surface">
           <div className="surface-header">

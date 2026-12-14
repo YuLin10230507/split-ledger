@@ -148,8 +148,8 @@ export function SplitLedgerApp({
   }, []);
 
   useEffect(() => {
-    applyThemeColor(initialUser.themeHex || loadSavedThemeColor());
-  }, [initialUser.themeHex]);
+    applyThemeColor(currentUser.themeHex || loadSavedThemeColor());
+  }, [currentUser.themeHex]);
 
   // Load personal friends & subscribe to real-time social SSE whenever logged in
   useEffect(() => {

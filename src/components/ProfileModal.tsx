@@ -130,13 +130,26 @@ export function ProfileModal({
     }
   };
 
+  const handleCancel = () => {
+    applyThemeColor(user.themeHex);
+    onClose();
+  };
+
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="profile-modal-title">
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="profile-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) handleCancel();
+      }}
+    >
       <div className="modal-panel" style={{ maxWidth: 520 }}>
         <div className="sheet-grabber" />
         <div className="modal-header">
           <h2 id="profile-modal-title">個人檔案設定</h2>
-          <button type="button" className="btn btn-ghost btn-icon" onClick={onClose} aria-label="關閉">
+          <button type="button" className="btn btn-ghost btn-icon" onClick={handleCancel} aria-label="關閉">
             <X size={18} />
           </button>
         </div>
@@ -285,7 +298,7 @@ export function ProfileModal({
               </div>
 
               <div className="field">
-                <label className="label">個人主題色</label>
+                <label className="label">個人主題色（套用至所有群組）</label>
                 <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", paddingTop: 6 }}>
                   {THEME_PRESETS.map((p) => (
                     <button
@@ -310,6 +323,39 @@ export function ProfileModal({
                       {themeHex.toLowerCase() === p.hex.toLowerCase() && <Check size={12} />}
                     </button>
                   ))}
+                  <label
+                    title="自訂個人主題色"
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 4,
+                      padding: "2px 8px",
+                      borderRadius: "var(--radius-pill)",
+                      border: "0.5px solid var(--border-strong)",
+                      background: "var(--bg-subtle)",
+                      fontSize: 12,
+                      cursor: "pointer",
+                      height: 24,
+                    }}
+                  >
+                    <input
+                      type="color"
+                      value={themeHex}
+                      onChange={(e) => {
+                        setThemeHex(e.target.value);
+                        applyThemeColor(e.target.value);
+                      }}
+                      style={{
+                        width: 14,
+                        height: 14,
+                        border: "none",
+                        padding: 0,
+                        background: "transparent",
+                        cursor: "pointer",
+                      }}
+                    />
+                    <span>自訂</span>
+                  </label>
                 </div>
               </div>
             </div>
@@ -374,7 +420,7 @@ export function ProfileModal({
           </div>
 
           <div className="modal-footer">
-            <button type="button" className="btn btn-secondary" onClick={onClose}>
+            <button type="button" className="btn btn-secondary" onClick={handleCancel}>
               取消
             </button>
             <button type="submit" className="btn btn-primary" disabled={saving}>
