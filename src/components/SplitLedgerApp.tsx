@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeftRight,
   BarChart3,
+  Bell,
   BookOpen,
   CalendarClock,
   Check,
@@ -29,6 +30,7 @@ import {
 } from "@/lib/constants";
 import type {
   AnalyticsSummary,
+  AppNotification,
   Expense,
   ExpenseCategory,
   GroupDetail,
@@ -42,6 +44,7 @@ import { AnalyticsPanel } from "./AnalyticsPanel";
 import { ExpenseModal } from "./ExpenseModal";
 import { FriendsChatModal } from "./FriendsChatModal";
 import { GroupModal } from "./GroupModal";
+import { NotificationsModal } from "./NotificationsModal";
 import { ProfileModal } from "./ProfileModal";
 import { RecurringPanel } from "./RecurringPanel";
 import { SettingsPanel } from "./SettingsPanel";
@@ -89,6 +92,13 @@ export function SplitLedgerApp({
   const [chatTargetUserId, setChatTargetUserId] = useState<string | null>(null);
   const [socialRealtimeTick, setSocialRealtimeTick] = useState(0);
   const showFriendsModalRef = useRef(false);
+
+  // Notifications & Web Push
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
+  const [pushEnabled, setPushEnabled] = useState(false);
+  const [vapidPublicKey, setVapidPublicKey] = useState("");
+  const [showNotificationsModal, setShowNotificationsModal] = useState(false);
 
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [showGroupModal, setShowGroupModal] = useState(false);
@@ -141,6 +151,22 @@ export function SplitLedgerApp({
     }
   }, []);
 
+  const refreshNotifications = useCallback(async () => {
+    try {
+      const res = await fetch("/api/notifications", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      setNotifications(Array.isArray(data.notifications) ? data.notifications : []);
+      setUnreadNotificationCount(Number(data.unreadCount ?? 0));
+      setPushEnabled(Boolean(data.pushEnabled));
+      if (typeof data.vapidPublicKey === "string") {
+        setVapidPublicKey(data.vapidPublicKey);
+      }
+    } catch {
+      // Ignore transient network errors
+    }
+  }, []);
+
   const openFriendsChat = useCallback((friendUserId?: string | null) => {
     setChatTargetUserId(friendUserId ?? null);
     setShowFriendsModal(true);
@@ -151,12 +177,21 @@ export function SplitLedgerApp({
     applyThemeColor(currentUser.themeHex || loadSavedThemeColor());
   }, [currentUser.themeHex]);
 
-  // Load personal friends & subscribe to real-time social SSE whenever logged in
+  // Register Service Worker for Web Push & PWA integration
+  useEffect(() => {
+    if (typeof window !== "undefined" && "serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {});
+    }
+  }, []);
+
+  // Load personal friends, notifications & subscribe to real-time social/notification SSE
   useEffect(() => {
     if (!currentUser) {
       return;
     }
     let cancelled = false;
+    let hasConnectedOnce = false;
+
     fetch("/api/friends", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
@@ -175,27 +210,45 @@ export function SplitLedgerApp({
       })
       .catch(() => {});
 
+    fetch("/api/notifications", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled || !data) return;
+        setNotifications(Array.isArray(data.notifications) ? data.notifications : []);
+        setUnreadNotificationCount(Number(data.unreadCount ?? 0));
+        setPushEnabled(Boolean(data.pushEnabled));
+        if (typeof data.vapidPublicKey === "string") {
+          setVapidPublicKey(data.vapidPublicKey);
+        }
+      })
+      .catch(() => {});
+
     const source = new EventSource("/api/social/events");
+    source.addEventListener("connected", () => {
+      if (hasConnectedOnce) {
+        refreshSocial();
+        refreshNotifications();
+        setSocialRealtimeTick((t) => t + 1);
+      }
+      hasConnectedOnce = true;
+    });
+
     source.addEventListener("social", (event) => {
       refreshSocial();
+      refreshNotifications();
       setSocialRealtimeTick((t) => t + 1);
-      if (!showFriendsModalRef.current) {
-        try {
-          const parsed = JSON.parse((event as MessageEvent).data);
-          if (parsed.type === "dm_received" && parsed.meta?.fromName) {
-            showToast(
-              parsed.meta?.hasImage
-                ? `收到來自 ${parsed.meta.fromName} 的新照片`
-                : `收到來自 ${parsed.meta.fromName} 的新私訊`
-            );
-          } else if (parsed.type === "friend_request" && parsed.meta?.fromName) {
-            showToast(`${parsed.meta.fromName} 向你送出了好友邀請`);
-          } else if (parsed.type === "friend_accepted" && parsed.meta?.byName) {
-            showToast(`${parsed.meta.byName} 已接受你的好友邀請！`);
+      try {
+        const parsed = JSON.parse((event as MessageEvent).data);
+        if (parsed.type === "notification" && parsed.meta?.title) {
+          const notifType = String(parsed.meta.notificationType ?? "");
+          if (notifType === "dm" && showFriendsModalRef.current) {
+            return;
           }
-        } catch {
-          // Ignore parse errors
+          const body = parsed.meta.body ? `：${parsed.meta.body}` : "";
+          showToast(`${parsed.meta.title}${body}`);
         }
+      } catch {
+        // Ignore parse errors
       }
     });
 
@@ -203,10 +256,26 @@ export function SplitLedgerApp({
       cancelled = true;
       source.close();
     };
-  }, [currentUser, refreshSocial, showToast]);
+  }, [currentUser, refreshNotifications, refreshSocial, showToast]);
 
   const activeSocial = currentUser ? social : EMPTY_SOCIAL;
   const socialBadgeCount = activeSocial.totalUnreadMessages + activeSocial.totalPendingRequests;
+  const appBadgeCount = Math.max(unreadNotificationCount, socialBadgeCount);
+
+  // Sync iOS PWA / Desktop Home Screen red badge count
+  useEffect(() => {
+    const nav = navigator as Navigator & {
+      setAppBadge?: (count?: number) => Promise<void>;
+      clearAppBadge?: () => Promise<void>;
+    };
+    if (typeof nav.setAppBadge === "function") {
+      if (appBadgeCount > 0) {
+        nav.setAppBadge(appBadgeCount).catch(() => {});
+      } else if (typeof nav.clearAppBadge === "function") {
+        nav.clearAppBadge().catch(() => {});
+      }
+    }
+  }, [appBadgeCount]);
 
   useEffect(() => {
     if (!toast) return;
@@ -268,8 +337,12 @@ export function SplitLedgerApp({
     }
     if (currentUser) {
       refreshSocial();
+      refreshNotifications();
+      if (showFriendsModalRef.current) {
+        setSocialRealtimeTick((t) => t + 1);
+      }
     }
-  }, [activeGroupId, currentUser, loadGroup, refreshGroupList, refreshSocial]);
+  }, [activeGroupId, currentUser, loadGroup, refreshGroupList, refreshNotifications, refreshSocial]);
 
   // Live SSE real-time collaboration subscription + reconnect refetch
   useEffect(() => {
@@ -458,6 +531,24 @@ export function SplitLedgerApp({
         </button>
         <div className="ios-nav-actions">
           <button
+            id="ios-nav-notifications-btn"
+            type="button"
+            className="ios-circle-btn"
+            onClick={() => {
+              void refreshNotifications();
+              setShowNotificationsModal(true);
+            }}
+            aria-label="通知"
+            style={{ position: "relative" }}
+          >
+            <Bell size={17} />
+            {unreadNotificationCount > 0 && (
+              <span className="ios-circle-badge num">
+                {unreadNotificationCount > 99 ? "99+" : unreadNotificationCount}
+              </span>
+            )}
+          </button>
+          <button
             type="button"
             className="ios-circle-btn"
             onClick={() => openFriendsChat()}
@@ -562,6 +653,47 @@ export function SplitLedgerApp({
                 {currentUser.handle}
               </div>
             </div>
+          </button>
+
+          {/* Notifications Center Entry */}
+          <button
+            id="open-notifications-btn"
+            type="button"
+            className="group-item"
+            style={{
+              background: "var(--bg-surface)",
+              border: "0.5px solid var(--border)",
+              marginBottom: 8,
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 10,
+            }}
+            onClick={() => {
+              void refreshNotifications();
+              setShowNotificationsModal(true);
+              setSidebarOpen(false);
+            }}
+          >
+            <span
+              className="avatar"
+              style={{
+                background: pushEnabled ? "var(--positive-soft)" : "var(--brand-soft)",
+                color: pushEnabled ? "var(--positive)" : "var(--brand)",
+              }}
+            >
+              <Bell size={15} />
+            </span>
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <div className="group-item-name">通知中心</div>
+              <div style={{ fontSize: 12, color: "var(--ink-muted)" }}>
+                {pushEnabled ? "系統推播已開啟" : "點此開啟手機推播"}
+              </div>
+            </div>
+            {unreadNotificationCount > 0 && (
+              <span className="chat-unread-badge num">
+                {unreadNotificationCount > 99 ? "99+" : unreadNotificationCount}
+              </span>
+            )}
           </button>
 
           {/* Friends & Direct Messages Entry */}
@@ -1241,6 +1373,49 @@ export function SplitLedgerApp({
             <span>設定</span>
           </button>
         </nav>
+      )}
+
+      {/* Notifications Center & Push Settings Modal */}
+      {showNotificationsModal && (
+        <NotificationsModal
+          notifications={notifications}
+          unreadCount={unreadNotificationCount}
+          pushEnabled={pushEnabled}
+          vapidPublicKey={vapidPublicKey}
+          onRefresh={refreshNotifications}
+          onMarkAllRead={async () => {
+            await fetch("/api/notifications", {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ all: true }),
+            });
+            await refreshNotifications();
+          }}
+          onSelectNotification={async (n) => {
+            if (!n.readAt) {
+              await fetch("/api/notifications", {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ id: n.id }),
+              }).catch(() => {});
+              void refreshNotifications();
+            }
+            setShowNotificationsModal(false);
+
+            if (n.type === "dm" || n.type === "friend_request" || n.type === "friend_accepted") {
+              openFriendsChat(n.friendUserId);
+              return;
+            }
+            if (n.groupId) {
+              if (n.groupId !== activeGroupId) {
+                await loadGroup(n.groupId);
+              }
+              setActiveTab(n.type === "settlement" ? "settlement" : "expenses");
+            }
+          }}
+          onClose={() => setShowNotificationsModal(false)}
+          onToast={showToast}
+        />
       )}
 
       {/* Create Group Modal */}

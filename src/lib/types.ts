@@ -85,6 +85,26 @@ export interface SocialOverview {
   totalPendingRequests: number;
 }
 
+export type NotificationType =
+  | "dm"
+  | "friend_request"
+  | "friend_accepted"
+  | "expense"
+  | "settlement";
+
+export interface AppNotification {
+  id: string;
+  userId: string;
+  type: NotificationType;
+  title: string;
+  body: string;
+  url: string;
+  groupId: string | null;
+  friendUserId: string | null;
+  readAt: string | null;
+  createdAt: string;
+}
+
 export interface GroupRate {
   currency: string;
   rateToBase: number;

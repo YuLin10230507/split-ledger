@@ -2382,6 +2382,144 @@ button {
   box-shadow: 0 18px 48px rgba(0, 0, 0, 0.5);
 }
 
+/* ==================== Notification Center Modal ==================== */
+.notif-modal {
+  max-width: 480px;
+}
+
+.notif-push-banner {
+  padding: 12px 16px;
+  background: var(--bg-canvas);
+  border-bottom: 0.5px solid var(--border);
+  flex-shrink: 0;
+}
+
+.notif-push-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.notif-push-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--ink-secondary);
+  min-width: 0;
+}
+
+.notif-list-body {
+  padding: 8px 10px calc(22px + env(safe-area-inset-bottom, 0px));
+}
+
+.notif-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.notif-item {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 12px;
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  text-align: left;
+  transition: background-color 120ms ease;
+}
+
+.notif-item:hover {
+  background: var(--bg-hover);
+}
+
+.notif-item.unread {
+  background: var(--brand-soft);
+}
+
+.notif-icon-badge {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: var(--bg-subtle);
+  color: var(--brand);
+}
+
+.notif-icon-badge.type-expense {
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+
+.notif-icon-badge.type-settlement {
+  background: var(--positive-soft);
+  color: var(--positive);
+}
+
+.notif-icon-badge.type-dm {
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
+.notif-icon-badge.type-friend_request,
+.notif-icon-badge.type-friend_accepted {
+  background: var(--brand-soft);
+  color: var(--brand-ink);
+}
+
+.notif-item-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.notif-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.notif-item-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notif-item-time {
+  font-size: 11px;
+  color: var(--ink-muted);
+  flex-shrink: 0;
+}
+
+.notif-item-body {
+  font-size: 13px;
+  color: var(--ink-secondary);
+  line-height: 1.4;
+  word-break: break-word;
+}
+
+.notif-unread-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--brand);
+  flex-shrink: 0;
+  margin-top: 6px;
+}
+
 /* ==================== iOS Mobile Breakpoint ==================== */
 @media (max-width: 1024px) {
   .two-col-grid,

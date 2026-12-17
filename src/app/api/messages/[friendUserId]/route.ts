@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { apiError } from "@/lib/api-helpers";
 import { getCurrentUser } from "@/lib/auth";
+import { markDmNotificationsRead, notifyUser } from "@/lib/notifications";
 import { realtimeHub } from "@/lib/realtime";
 import {
   listDirectMessages,
@@ -22,8 +23,11 @@ export async function GET(_request: Request, context: RouteContext) {
     const { friendUserId } = await context.params;
     const messages = listDirectMessages(user.id, friendUserId);
     const marked = markConversationRead(user.id, friendUserId);
+    const clearedNotifs = markDmNotificationsRead(user.id, friendUserId);
     if (marked > 0) {
       realtimeHub.broadcastUser(friendUserId, "dm_read", { readerId: user.id });
+    }
+    if (marked > 0 || clearedNotifs > 0) {
       realtimeHub.broadcastUser(user.id, "dm_sync", { friendUserId });
     }
     return NextResponse.json({ messages });
@@ -54,6 +58,21 @@ export async function POST(request: Request, context: RouteContext) {
     realtimeHub.broadcastUser(user.id, "dm_sent", {
       friendUserId,
       messageId: message.id,
+    });
+
+    const previewBody = message.imageUrl
+      ? message.body
+        ? `[照片] ${message.body}`
+        : "傳送了一張照片"
+      : message.body;
+
+    notifyUser({
+      userId: friendUserId,
+      type: "dm",
+      title: user.displayName,
+      body: previewBody.slice(0, 120),
+      url: "/",
+      friendUserId: user.id,
     });
 
     return NextResponse.json({ message }, { status: 201 });

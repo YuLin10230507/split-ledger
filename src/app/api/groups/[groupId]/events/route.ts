@@ -44,7 +44,7 @@ export async function GET(request: Request, context: RouteContext) {
         } catch {
           clearInterval(heartbeat);
         }
-      }, 25000);
+      }, 15000);
 
       request.signal.addEventListener("abort", () => {
         clearInterval(heartbeat);
@@ -60,9 +60,11 @@ export async function GET(request: Request, context: RouteContext) {
 
   return new Response(stream, {
     headers: {
-      "Content-Type": "text/event-stream",
+      "Content-Type": "text/event-stream; charset=utf-8",
       "Cache-Control": "no-cache, no-transform",
       Connection: "keep-alive",
+      "X-Accel-Buffering": "no",
+      "Content-Encoding": "none",
     },
   });
 }

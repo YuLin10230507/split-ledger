@@ -358,4 +358,95 @@ describe("per-user friendships and direct messaging", () => {
     expect(thread[0].imageUrl).toBeNull();
     expect(thread[1].replyToId).toBe(photoMsg.id);
   });
+
+  it("persists VAPID keys, push subscriptions, and notifies group members and friends accurately", async () => {
+    const {
+      countUnreadNotifications,
+      countUserPushSubscriptions,
+      getVapidKeys,
+      listUserNotifications,
+      markDmNotificationsRead,
+      markNotificationsRead,
+      notifyGroupMembers,
+      notifyUser,
+      removePushSubscription,
+      savePushSubscription,
+    } = await import("./notifications");
+
+    const v1 = getVapidKeys();
+    const v2 = getVapidKeys();
+    expect(v1.publicKey).toBeTruthy();
+    expect(v1.publicKey).toBe(v2.publicKey);
+    expect(v1.privateKey).toBe(v2.privateKey);
+
+    const a = registerWithEmail({
+      email: "notif_a@example.com",
+      password: "password123",
+      displayName: "小安",
+      handle: "@notif_a",
+    });
+    const b = registerWithEmail({
+      email: "notif_b@example.com",
+      password: "password123",
+      displayName: "小平",
+      handle: "@notif_b",
+    });
+
+    const grp = createGroup({
+      name: "通知測試群",
+      mode: "dining",
+      baseCurrency: "TWD",
+      memberNames: [a.displayName],
+      members: [
+        { name: a.displayName, userId: a.id, avatarColor: a.avatarColor, avatarUrl: a.avatarUrl },
+      ],
+    });
+    joinGroupByInvite(grp.shareCode, {
+      name: b.displayName,
+      userId: b.id,
+      avatarColor: b.avatarColor,
+    });
+
+    // Save & remove push subscription
+    savePushSubscription(b.id, {
+      endpoint: "https://web.push.apple.com/test-endpoint-1",
+      keys: { p256dh: "p256dh_key", auth: "auth_key" },
+    });
+    expect(countUserPushSubscriptions(b.id)).toBe(1);
+
+    // Group expense notifies B, does NOT notify actor A
+    const created = notifyGroupMembers({
+      groupId: grp.id,
+      shareCode: grp.shareCode,
+      actorUserId: a.id,
+      type: "expense",
+      title: "通知測試群 · 新支出",
+      body: "小安 新增「火鍋」NT$1,200",
+    });
+    expect(created).toHaveLength(1);
+    expect(countUnreadNotifications(a.id)).toBe(0);
+    expect(countUnreadNotifications(b.id)).toBe(1);
+
+    // DM notification cleared when reading DM thread
+    notifyUser({
+      userId: b.id,
+      type: "dm",
+      title: a.displayName,
+      body: "轉帳給你囉",
+      friendUserId: a.id,
+      skipPush: true,
+    });
+    expect(countUnreadNotifications(b.id)).toBe(2);
+    expect(markDmNotificationsRead(b.id, a.id)).toBe(1);
+    expect(countUnreadNotifications(b.id)).toBe(1);
+
+    // Mark remaining notifications read
+    expect(markNotificationsRead(b.id)).toBe(1);
+    expect(countUnreadNotifications(b.id)).toBe(0);
+    expect(listUserNotifications(b.id)).toHaveLength(2);
+
+    // Remove subscription
+    expect(removePushSubscription(b.id, "https://web.push.apple.com/test-endpoint-1")).toBe(1);
+    expect(countUserPushSubscriptions(b.id)).toBe(0);
+  });
 });

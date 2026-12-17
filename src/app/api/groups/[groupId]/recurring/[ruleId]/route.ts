@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { apiError, buildGroupPayload } from "@/lib/api-helpers";
 import { getCurrentUser } from "@/lib/auth";
+import { formatMoney } from "@/lib/constants";
+import { notifyGroupMembers } from "@/lib/notifications";
 import { realtimeHub } from "@/lib/realtime";
 import {
   deleteRecurringRule,
@@ -21,8 +23,18 @@ export async function POST(_request: Request, context: RouteContext) {
     const existing = getGroupDetailByIdOrCode(groupId);
     if (!existing) return NextResponse.json({ error: "找不到此群組" }, { status: 404 });
 
-    triggerRecurringRule(existing.id, ruleId);
+    const created = triggerRecurringRule(existing.id, ruleId);
     realtimeHub.broadcast(existing.id, "recurring_triggered");
+
+    notifyGroupMembers({
+      groupId: existing.id,
+      shareCode: existing.shareCode,
+      actorUserId: user.id,
+      type: "expense",
+      title: `${existing.name} · 固定支出入帳`,
+      body: `${user.displayName} 已記帳「${created.title}」${formatMoney(created.amount, created.currency)}`,
+    });
+
     return NextResponse.json(buildGroupPayload(existing.id), { status: 201 });
   } catch (err) {
     return apiError(err, 400);

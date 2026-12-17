@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { apiError } from "@/lib/api-helpers";
 import { getCurrentUser } from "@/lib/auth";
+import { markFriendRequestNotificationsRead, notifyUser } from "@/lib/notifications";
 import { realtimeHub } from "@/lib/realtime";
 import {
   getSocialOverview,
@@ -52,12 +53,29 @@ export async function POST(request: Request) {
       realtimeHub.broadcastUser(user.id, "friend_accepted", {
         targetUserId: result.targetUserId,
       });
+      markFriendRequestNotificationsRead(user.id, result.targetUserId);
+      notifyUser({
+        userId: result.targetUserId,
+        type: "friend_accepted",
+        title: "好友邀請已通過",
+        body: `${user.displayName} 已接受你的好友邀請，現在可以開始私訊！`,
+        url: "/",
+        friendUserId: user.id,
+      });
     } else {
       realtimeHub.broadcastUser(result.targetUserId, "friend_request", {
         fromUserId: user.id,
         fromName: user.displayName,
       });
       realtimeHub.broadcastUser(user.id, "friend_updated");
+      notifyUser({
+        userId: result.targetUserId,
+        type: "friend_request",
+        title: "新好友邀請",
+        body: `${user.displayName}（${user.handle}）向你送出了好友邀請`,
+        url: "/",
+        friendUserId: user.id,
+      });
     }
 
     return NextResponse.json(
@@ -87,12 +105,24 @@ export async function PATCH(request: Request) {
     }
 
     const res = respondToFriendRequest(user.id, friendshipId, action);
+    markFriendRequestNotificationsRead(user.id, res.otherUserId);
     const eventType = res.status === "accepted" ? "friend_accepted" : "friend_updated";
     realtimeHub.broadcastUser(res.otherUserId, eventType, {
       byUserId: user.id,
       byName: user.displayName,
     });
     realtimeHub.broadcastUser(user.id, eventType);
+
+    if (res.status === "accepted") {
+      notifyUser({
+        userId: res.otherUserId,
+        type: "friend_accepted",
+        title: "好友邀請已通過",
+        body: `${user.displayName} 已接受你的好友邀請，現在可以開始私訊！`,
+        url: "/",
+        friendUserId: user.id,
+      });
+    }
 
     return NextResponse.json({
       authenticated: true,

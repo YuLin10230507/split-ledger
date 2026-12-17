@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { apiError, buildGroupPayload } from "@/lib/api-helpers";
 import { getCurrentUser } from "@/lib/auth";
+import { formatMoney } from "@/lib/constants";
+import { notifyGroupMembers } from "@/lib/notifications";
 import { realtimeHub } from "@/lib/realtime";
 import { createExpense, getGroupDetailByIdOrCode } from "@/lib/repository";
 
@@ -18,7 +20,7 @@ export async function POST(request: Request, context: RouteContext) {
     if (!existing) return NextResponse.json({ error: "找不到此群組" }, { status: 404 });
 
     const body = await request.json();
-    createExpense(existing.id, {
+    const created = createExpense(existing.id, {
       title: String(body.title ?? ""),
       category: body.category ?? "other",
       amount: Number(body.amount ?? 0),
@@ -34,6 +36,16 @@ export async function POST(request: Request, context: RouteContext) {
       note: String(body.note ?? ""),
     });
     realtimeHub.broadcast(existing.id, "expense_created");
+
+    notifyGroupMembers({
+      groupId: existing.id,
+      shareCode: existing.shareCode,
+      actorUserId: user.id,
+      type: "expense",
+      title: `${existing.name} · 新支出`,
+      body: `${user.displayName} 新增「${created.title}」${formatMoney(created.amount, created.currency)}`,
+    });
+
     return NextResponse.json(buildGroupPayload(existing.id), { status: 201 });
   } catch (err) {
     return apiError(err, 400);
